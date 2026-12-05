@@ -359,6 +359,8 @@ export function useRefreshPrices(householdId: string) {
     mutationFn: async () =>
       (await apiClient.post<PriceRefreshTrigger>(`/households/${householdId}/portfolio/refresh-prices`)).data,
     onSuccess: (trigger) => qc.setQueryData(refreshStatusKey(householdId), trigger.status),
+    // Starting the run saves nothing; usePriceRefresh announces "Prices refreshed" once it finishes.
+    meta: { silentSuccess: true },
   });
 }
 

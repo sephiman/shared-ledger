@@ -6,6 +6,7 @@ import type { AxiosResponse } from "axios";
 import { apiClient } from "@/api/client";
 import type { PriceRefreshStatus, PriceRefreshTrigger } from "@/api/portfolio";
 import i18n from "@/i18n";
+import * as toastBus from "@/lib/toastBus";
 import { RefreshPricesButton } from "./RefreshPricesButton";
 
 const URL = "/households/h1/portfolio/refresh-prices";
@@ -54,16 +55,19 @@ function renderButton() {
 describe("RefreshPricesButton", () => {
   it("refreshes, waits for the server run to finish, then reloads the portfolio and shows the cooldown", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const toast = vi.spyOn(toastBus, "showToast");
     const { invalidate } = renderButton();
 
     await user.click(await screen.findByRole("button", { name: "Refresh now" }));
     expect(await screen.findByRole("button", { name: "Refreshing…" })).toBeDisabled();
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["portfolio", "h1"] });
+    expect(toast).not.toHaveBeenCalled();
 
     serverStatus = { ...idle, lastFinishedAt: new Date().toISOString(), nextAllowedAt: inFiveMinutes() };
     await act(() => vi.advanceTimersByTimeAsync(3000));
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["portfolio", "h1"] }));
+    expect(toast).toHaveBeenCalledWith("Prices refreshed", "success");
     expect(screen.getByRole("button", { name: "Refresh now" })).toBeDisabled();
     expect(screen.getByText(/next refresh from/)).toBeInTheDocument();
   });

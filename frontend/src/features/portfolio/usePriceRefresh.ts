@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useInvalidatePortfolio, usePriceRefreshStatus, useRefreshPrices } from "@/api/portfolio";
+import { showToast } from "@/lib/toastBus";
 
 const POLL_MS = 3000;
 
 /** "Refresh now" for the household's prices: triggers the server run, polls until it finishes, then reloads
  *  every portfolio view. Shared by the Wealth header and the stale-price notice so both see one run. */
 export function usePriceRefresh(householdId: string) {
+  const { t } = useTranslation();
   const [awaiting, setAwaiting] = useState(false);
   const trigger = useRefreshPrices(householdId);
   const { data: status, refetch } = usePriceRefreshStatus(householdId, awaiting, POLL_MS);
@@ -15,7 +18,8 @@ export function usePriceRefresh(householdId: string) {
     if (!awaiting || !status || status.running) return;
     setAwaiting(false);
     invalidate();
-  }, [awaiting, status, invalidate]);
+    showToast(t("wealth.refresh_done"), "success");
+  }, [awaiting, status, invalidate, t]);
 
   // Re-read the status the moment the cooldown lapses, so the button reopens without a reload.
   const nextAllowedAt = status?.nextAllowedAt ?? null;
