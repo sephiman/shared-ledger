@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,9 +21,16 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
+// The tab opens on the last complete month; pin "now" so it stays October 2026, the month SAMPLE_RUN covers.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-15T12:00:00"));
+});
+
 afterEach(() => {
   mockedRole = "owner";
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
