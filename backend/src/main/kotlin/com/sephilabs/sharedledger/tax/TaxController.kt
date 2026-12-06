@@ -15,6 +15,7 @@ import java.util.UUID
 @RequestMapping("/api/households/{householdId}/taxes")
 class TaxController(
     private val service: TaxService,
+    private val preferences: TaxPreferencesService,
     private val currentUser: CurrentUser,
 ) {
 
@@ -30,4 +31,13 @@ class TaxController(
         @PathVariable year: Int,
         @Valid @RequestBody request: TaxSettingsRequest,
     ): TaxSettingsDto = service.saveSettings(householdId, year, request, currentUser.requireUser())
+
+    @GetMapping("/preferences")
+    fun preferences(@PathVariable householdId: UUID): TaxPreferencesDto = preferences.forHousehold(householdId)
+
+    @PutMapping("/preferences")
+    fun savePreferences(
+        @PathVariable householdId: UUID,
+        @Valid @RequestBody request: TaxPreferencesRequest,
+    ): TaxPreferencesDto = preferences.save(householdId, request, currentUser.requireUser())
 }

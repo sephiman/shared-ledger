@@ -29,6 +29,16 @@ data class TaxSettingsRequest(
     @field:DecimalMin("0") val debtInterest: BigDecimal = BigDecimal.ZERO,
 )
 
+data class TaxPreferencesDto(
+    val countries: List<TaxCountry>,
+    val defaultCountry: TaxCountry,
+)
+
+data class TaxPreferencesRequest(
+    @field:NotNull val countries: List<TaxCountry>,
+    @field:NotNull val defaultCountry: TaxCountry,
+)
+
 data class TaxWealthDto(
     val date: LocalDate,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val cash: BigDecimal,
@@ -171,6 +181,8 @@ data class TaxOverviewDto(
     // Fiscal years with official parameters, newest first.
     val years: List<Int>,
     val inProgress: Boolean,
+    // Countries enabled in the household's tax preferences; only these are computed.
+    val countries: List<TaxCountry>,
     val settings: TaxSettingsDto,
     val nl: NlTaxDto?,
     val es: EsTaxDto?,

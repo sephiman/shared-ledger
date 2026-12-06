@@ -115,16 +115,18 @@ function TaxCard({
         <p className="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{t("taxes.description")}</p>
         <div className="mt-3 flex flex-wrap items-end gap-4">
           <YearSelect years={years} value={data.year} onChange={onYear} />
-          <div>
-            <Label>{t("taxes.residence")}</Label>
-            <div className="flex gap-2">
-              {(["NL", "ES"] as TaxCountry[]).map((c) => (
-                <Chip key={c} active={country === c} onClick={() => commit({ country: c })}>
-                  {t(`taxes.country.${c}`)}
-                </Chip>
-              ))}
+          {data.countries.length > 1 && (
+            <div>
+              <Label>{t("taxes.residence")}</Label>
+              <div className="flex gap-2">
+                {data.countries.map((c) => (
+                  <Chip key={c} active={country === c} onClick={() => commit({ country: c })}>
+                    {t(`taxes.country.${c}`)}
+                  </Chip>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <div>
             <Label className="flex items-center gap-1">
               {t("taxes.owners")}

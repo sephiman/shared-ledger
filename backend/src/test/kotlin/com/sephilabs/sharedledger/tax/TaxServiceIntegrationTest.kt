@@ -24,7 +24,9 @@ import com.sephilabs.sharedledger.portfolio.LotRequest
 import com.sephilabs.sharedledger.portfolio.LotType
 import com.sephilabs.sharedledger.portfolio.price.PricePoint
 import com.sephilabs.sharedledger.portfolio.price.PricePointRepository
+import com.sephilabs.sharedledger.common.errors.AppException
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.math.BigDecimal
@@ -42,6 +44,7 @@ class TaxServiceIntegrationTest @Autowired constructor(
     private val liabilityBalances: LiabilityBalanceEntryRepository,
     private val snapshots: SnapshotRepository,
     private val service: TaxService,
+    private val preferences: TaxPreferencesService,
 ) : IntegrationTestBase() {
 
     @Test
@@ -96,7 +99,7 @@ class TaxServiceIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `a year without settings inherits residence from the closest earlier year but not its amounts`() {
+    fun `a year without settings shows the default country and inherits region and ownership but not amounts`() {
         val (user, household) = seed()
         service.saveSettings(
             household.id, 2024,
@@ -106,11 +109,50 @@ class TaxServiceIntegrationTest @Autowired constructor(
 
         val s = service.overview(household.id, 2025).settings
         assertThat(s.saved).isFalse()
-        assertThat(s.country).isEqualTo(TaxCountry.ES)
+        assertThat(s.country).isEqualTo(TaxCountry.NL)
         assertThat(s.esRegion).isEqualTo("ct")
         assertThat(s.partner).isTrue()
         assertThat(s.firstSharePct).isEqualByComparingTo("60")
         assertThat(s.otherIncome).isEqualByComparingTo("0")
+    }
+
+    @Test
+    fun `the household's default country is the residence of years it has not set`() {
+        val (user, household) = seed()
+        service.saveSettings(household.id, 2024, TaxSettingsRequest(country = TaxCountry.NL), user)
+        preferences.save(household.id, TaxPreferencesRequest(TaxCountry.entries, TaxCountry.ES), user)
+
+        val overview = service.overview(household.id, 2025)
+        assertThat(overview.settings.country).isEqualTo(TaxCountry.ES)
+        assertThat(overview.countries).containsExactly(TaxCountry.NL, TaxCountry.ES)
+        assertThat(service.overview(household.id, 2024).settings.country).isEqualTo(TaxCountry.NL)
+    }
+
+    @Test
+    fun `a disabled country is not computed and a residence saved there reads as the default`() {
+        val (user, household) = seed()
+        service.saveSettings(household.id, 2025, TaxSettingsRequest(country = TaxCountry.NL), user)
+        preferences.save(household.id, TaxPreferencesRequest(listOf(TaxCountry.ES), TaxCountry.ES), user)
+
+        val overview = service.overview(household.id, 2025)
+        assertThat(overview.countries).containsExactly(TaxCountry.ES)
+        assertThat(overview.settings.country).isEqualTo(TaxCountry.ES)
+        assertThat(overview.nl).isNull()
+        assertThat(overview.es).isNotNull()
+    }
+
+    @Test
+    fun `tax preferences need an enabled country that includes the default`() {
+        val (user, household) = seed()
+        assertThat(preferences.forHousehold(household.id)).isEqualTo(TaxPreferencesDto(TaxCountry.entries, TaxCountry.NL))
+
+        assertThatThrownBy { preferences.save(household.id, TaxPreferencesRequest(emptyList(), TaxCountry.NL), user) }
+            .isInstanceOf(AppException::class.java).hasMessageContaining("TAX_COUNTRIES_EMPTY")
+        assertThatThrownBy { preferences.save(household.id, TaxPreferencesRequest(listOf(TaxCountry.NL), TaxCountry.ES), user) }
+            .isInstanceOf(AppException::class.java).hasMessageContaining("TAX_DEFAULT_COUNTRY_DISABLED")
+
+        preferences.save(household.id, TaxPreferencesRequest(listOf(TaxCountry.ES, TaxCountry.NL, TaxCountry.ES), TaxCountry.ES), user)
+        assertThat(preferences.forHousehold(household.id)).isEqualTo(TaxPreferencesDto(TaxCountry.entries, TaxCountry.ES))
     }
 
     @Test

@@ -2269,6 +2269,11 @@
     "portfolio_return_basis_help_NET_INVESTED": "Divides all three percentages by your net invested — the money you put in from outside (open cost minus realized profit), so buys funded by earlier sales cancel out. It's your own money currently at risk. Shows \"—\" if you've taken out more than you ever put in.",
     "portfolio_return_basis_help_TURNOVER": "Divides realized return by the cost of every lot you have ever sold, and total return by that plus your open cost. Frequent selling and rebuying (common with crypto) inflates this base, so the percentages look small. This was the original behavior.",
     "portfolio_return_basis_disclaimer": "For a return that accounts for when you put money in and took it out, see the XIRR figure on the Portfolio page.",
+    "tax_preferences_title": "Taxes",
+    "tax_preferences_description": "Which countries the wealth Taxes tab offers for this household. Only the enabled ones are computed.",
+    "tax_preferences_countries": "Enabled countries",
+    "tax_preferences_default": "Default country",
+    "tax_preferences_default_help": "Shown for years without a saved residence, or when the saved one is a disabled country.",
     "ai_features_title": "AI features",
     "ai_features_enable": "Turn on AI features for this household",
     "ai_features_provider": "One switch for every AI feature. Data goes to {{model}} at {{host}}, only when a member uses a feature, and only what its line below says:",
@@ -2525,7 +2530,9 @@
     "RULE_GENERALISATION_COLLISION": "The pattern also matches {{0}} counterparties this household files under another category.",
     "RULE_GENERALISATION_PRECEDENCE": "Accepting would change the category of {{0}} movements this household already has.",
     "TAX_YEAR_UNSUPPORTED": "There are no tax figures for that year",
-    "TAX_REGION_UNKNOWN": "Unknown region"
+    "TAX_REGION_UNKNOWN": "Unknown region",
+    "TAX_COUNTRIES_EMPTY": "Enable at least one country",
+    "TAX_DEFAULT_COUNTRY_DISABLED": "The default country must be enabled"
   },
   "export": {
     "title": "Export everything",

@@ -20,6 +20,7 @@ const val AVERAGE_REGION = "average"
 @Service
 class TaxService(
     private val settingsRepo: TaxYearSettingsRepository,
+    private val preferences: TaxPreferencesService,
     private val wealth: TaxWealthService,
     private val realizedGains: RealizedGainsService,
     private val clock: Clock,
@@ -32,17 +33,19 @@ class TaxService(
         val years = TaxTables.years().filter { it <= today.year }.sortedDescending()
         val year = requestedYear ?: years.firstOrNull() ?: today.year
         if (year !in years) throw AppException.badRequest("TAX_YEAR_UNSUPPORTED")
+        val prefs = preferences.forHousehold(householdId)
         val all = settingsRepo.findAllByHouseholdIdOrderByYearAsc(householdId)
-        val settings = resolve(all, year)
+        val settings = resolve(all, year, prefs)
         val shares = shares(settings)
         val inProgress = year == today.year
         return TaxOverviewDto(
             year = year,
             years = years,
             inProgress = inProgress,
+            countries = prefs.countries,
             settings = settings,
-            nl = TaxTables.nl[year]?.let { nl(householdId, it, settings, shares, today) },
-            es = TaxTables.es[year]?.let { es(householdId, it, settings, shares, today, all) },
+            nl = TaxTables.nl[year]?.takeIf { TaxCountry.NL in prefs.countries }?.let { nl(householdId, it, settings, shares, today) },
+            es = TaxTables.es[year]?.takeIf { TaxCountry.ES in prefs.countries }?.let { es(householdId, it, settings, shares, today, all, prefs) },
         )
     }
 
@@ -125,10 +128,11 @@ class TaxService(
         shares: List<BigDecimal>,
         today: LocalDate,
         all: List<TaxYearSettings>,
+        prefs: TaxPreferencesDto,
     ): EsTaxDto {
         val region = settings.esRegion?.takeIf { it in rules.wealth } ?: AVERAGE_REGION
         val regionRule = rules.wealth[region]
-        val carried = carriedLosses(householdId, rules.year, all)
+        val carried = carriedLosses(householdId, rules.year, all, prefs)
         val income = EsTaxCalculator.income(
             savingsScale(rules, region), netGains(householdId, rules.year), settings.otherIncome, carried, shares,
         )
@@ -176,11 +180,11 @@ class TaxService(
 
     /** Capital losses from the previous four years still unused at the start of [year], replaying only years the
      *  household was resident in Spain and the tables cover. */
-    private fun carriedLosses(householdId: UUID, year: Int, all: List<TaxYearSettings>): BigDecimal {
+    private fun carriedLosses(householdId: UUID, year: Int, all: List<TaxYearSettings>, prefs: TaxPreferencesDto): BigDecimal {
         val pending = ArrayDeque<Pair<Int, BigDecimal>>()
         for (y in (year - 4) until year) {
             val rules = TaxTables.es[y] ?: continue
-            val s = resolve(all, y)
+            val s = resolve(all, y, prefs)
             if (s.country != TaxCountry.ES) continue
             pending.removeAll { it.first < y - 4 }
             val carried = pending.sumOf { it.second }
@@ -207,13 +211,17 @@ class TaxService(
     private fun shares(s: TaxSettingsDto): List<BigDecimal> =
         if (s.partner) listOf(s.firstSharePct, hundred - s.firstSharePct) else listOf(hundred)
 
-    /** The year's own row, else residence and ownership inherited from the closest earlier (then later) year;
-     *  the money inputs are never inherited since they belong to one year. */
-    private fun resolve(all: List<TaxYearSettings>, year: Int): TaxSettingsDto {
-        all.firstOrNull { it.year == year }?.let { return it.toDto(saved = true) }
+    /** The year's own row, else the default country with region and ownership inherited from the closest earlier
+     *  (then later) year; the money inputs are never inherited since they belong to one year. A residence in a
+     *  country that is no longer enabled also reads as the default. */
+    private fun resolve(all: List<TaxYearSettings>, year: Int, prefs: TaxPreferencesDto): TaxSettingsDto {
+        all.firstOrNull { it.year == year }?.let { own ->
+            val dto = own.toDto(saved = true)
+            return if (own.country in prefs.countries) dto else dto.copy(country = prefs.defaultCountry)
+        }
         val near = all.lastOrNull { it.year < year } ?: all.firstOrNull { it.year > year }
         return TaxSettingsDto(
-            country = near?.country ?: TaxCountry.NL,
+            country = prefs.defaultCountry,
             esRegion = near?.esRegion,
             partner = near?.partner ?: false,
             firstSharePct = near?.firstSharePct ?: BigDecimal("50.00"),

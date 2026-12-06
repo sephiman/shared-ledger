@@ -119,6 +119,7 @@ export interface TaxOverview {
   year: number;
   years: number[];
   inProgress: boolean;
+  countries: TaxCountry[];
   settings: TaxSettings;
   nl: NlTax | null;
   es: EsTax | null;
@@ -140,5 +141,30 @@ export function useSaveTaxSettings(householdId: string, year: number) {
       (await apiClient.put<TaxSettings>(`/households/${householdId}/taxes/settings/${year}`, input)).data,
     // Other years may inherit this one, so every cached year is stale.
     onSuccess: () => qc.invalidateQueries({ queryKey: ["taxes", householdId] }),
+  });
+}
+
+export interface TaxPreferences {
+  countries: TaxCountry[];
+  defaultCountry: TaxCountry;
+}
+
+export function useTaxPreferences(householdId: string) {
+  return useQuery({
+    queryKey: ["tax-preferences", householdId],
+    queryFn: async () => (await apiClient.get<TaxPreferences>(`/households/${householdId}/taxes/preferences`)).data,
+  });
+}
+
+export function useSaveTaxPreferences(householdId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: TaxPreferences) =>
+      (await apiClient.put<TaxPreferences>(`/households/${householdId}/taxes/preferences`, input)).data,
+    onSuccess: (saved) => {
+      qc.setQueryData(["tax-preferences", householdId], saved);
+      // The enabled countries and the default residence shape every cached year.
+      return qc.invalidateQueries({ queryKey: ["taxes", householdId] });
+    },
   });
 }

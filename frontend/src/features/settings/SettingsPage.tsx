@@ -13,6 +13,7 @@ import { EmailChangeCard } from "./EmailChangeCard";
 import { NotificationsCard } from "./NotificationsCard";
 import { HomePanelsCard } from "./HomePanelsCard";
 import { PortfolioReturnBasisCard } from "./PortfolioReturnBasisCard";
+import { TaxPreferencesCard } from "./TaxPreferencesCard";
 import { AutoSnapshotCard } from "./AutoSnapshotCard";
 import { getCurrencyOptions } from "@/lib/currency";
 import { formatDate } from "@/lib/dates";
@@ -137,7 +138,12 @@ export function SettingsPage() {
     { id: "home-panels", label: t("settings.home_panels_title") },
     { id: "portfolio-return-basis", label: t("settings.portfolio_return_basis_title") },
     ...(user ? [{ id: "households", label: t("settings.households_title") }] : []),
-    ...(hh ? [{ id: "household-settings", label: t("settings.household_settings") }] : []),
+    ...(hh
+      ? [
+          { id: "household-settings", label: t("settings.household_settings") },
+          { id: "tax-preferences", label: t("settings.tax_preferences_title") },
+        ]
+      : []),
     ...(isOwner
       ? [
           { id: "auto-snapshots", label: t("networth.auto_snapshot_title") },
@@ -455,6 +461,8 @@ export function SettingsPage() {
           </CardBody>
         </Card>
       )}
+
+      {hh && <TaxPreferencesCard householdId={household.householdId} />}
 
       {isOwner && <AutoSnapshotCard householdId={household.householdId} />}
 

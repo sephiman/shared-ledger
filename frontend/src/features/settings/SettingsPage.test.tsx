@@ -44,6 +44,7 @@ function stubApi({ role = "owner", banksConfigured = true, connectionCount = 1, 
     }
     if (url === "/households/h1/invitations") return ok([]);
     if (url === "/households/h1/categories") return ok([]);
+    if (url === "/households/h1/taxes/preferences") return ok({ countries: ["NL", "ES"], defaultCountry: "NL" });
     if (url === "/households/h1/snapshots/auto-settings") return ok({ enabled: false, frequency: "monthly" });
     if (url === "/households/h1/telegram-settings") {
       return ok({
@@ -124,7 +125,7 @@ describe("SettingsPage anchoring", () => {
     });
 
     const links = within(nav).getAllByRole("link");
-    expect(links.length).toBe(17);
+    expect(links.length).toBe(18);
 
     for (const link of links) {
       const href = link.getAttribute("href");

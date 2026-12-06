@@ -2269,6 +2269,11 @@
     "portfolio_return_basis_help_NET_INVESTED": "Divide los tres porcentajes entre tu capital neto invertido: el dinero que aportaste desde fuera (coste abierto menos beneficio realizado), de modo que las compras pagadas con ventas anteriores se cancelan. Es tu propio dinero actualmente en riesgo. Muestra \"—\" si has retirado más de lo que llegaste a aportar.",
     "portfolio_return_basis_help_TURNOVER": "Divide la rentabilidad realizada entre el coste de todos los lotes que has vendido alguna vez, y la total entre eso más tu coste abierto. Vender y recomprar con frecuencia (habitual con las criptomonedas) infla esta base, así que los porcentajes se ven pequeños. Era el comportamiento original.",
     "portfolio_return_basis_disclaimer": "Para una rentabilidad que tenga en cuenta cuándo metiste y sacaste el dinero, consulta la cifra XIRR en la página de Cartera.",
+    "tax_preferences_title": "Fiscalidad",
+    "tax_preferences_description": "Qué países ofrece la pestaña Fiscalidad del patrimonio para este hogar. Solo se calculan los activados.",
+    "tax_preferences_countries": "Países activados",
+    "tax_preferences_default": "País por defecto",
+    "tax_preferences_default_help": "El que se muestra en los años sin residencia guardada, o cuando la guardada es un país desactivado.",
     "ai_features_title": "Funciones de IA",
     "ai_features_enable": "Activar las funciones de IA en este hogar",
     "ai_features_provider": "Un único interruptor para todas las funciones de IA. Los datos van a {{model}} en {{host}}, solo cuando un miembro usa una función, y solo lo que indica su línea:",
@@ -2525,7 +2530,9 @@
     "RULE_GENERALISATION_COLLISION": "El patrón también coincide con {{0}} contrapartes que este hogar clasifica en otra categoría.",
     "RULE_GENERALISATION_PRECEDENCE": "Aceptar cambiaría la categoría de {{0}} movimientos que este hogar ya tiene.",
     "TAX_YEAR_UNSUPPORTED": "No hay cifras fiscales para ese año",
-    "TAX_REGION_UNKNOWN": "Comunidad autónoma desconocida"
+    "TAX_REGION_UNKNOWN": "Comunidad autónoma desconocida",
+    "TAX_COUNTRIES_EMPTY": "Activa al menos un país",
+    "TAX_DEFAULT_COUNTRY_DISABLED": "El país por defecto tiene que estar activado"
   },
   "export": {
     "title": "Exportar todo",
