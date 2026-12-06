@@ -1,5 +1,6 @@
 package com.sephilabs.sharedledger.portfolio.benchmark
 
+import com.sephilabs.sharedledger.common.Money
 import com.sephilabs.sharedledger.config.AppProperties
 import com.sephilabs.sharedledger.portfolio.HoldingAssetClass
 import com.sephilabs.sharedledger.portfolio.PortfolioValuationCalculator
@@ -58,6 +59,54 @@ class BenchmarkService(
         val requested = benchmarks.findAllByEnabledTrueOrderBySortOrderAsc()
             .filter { keys.isEmpty() || it.key in keys }
         return BenchmarkSeriesResponseDto(requested.map { buildSeries(it, sampleDates) })
+    }
+
+    /** What the same cash flows would be worth had they bought [key] instead: each BUY buys index units at that
+     *  day's EUR close, each SELL withdraws its proceeds (never below zero units). Sampled on the evolution
+     *  curve's dates so it overlays the value line. Flows dated before the stored data are priced at the first
+     *  stored close and the series is flagged partial. */
+    @Transactional(readOnly = true)
+    fun whatIf(
+        householdId: UUID,
+        from: LocalDate?,
+        to: LocalDate?,
+        assetClass: HoldingAssetClass?,
+        holdingId: UUID?,
+        key: String,
+    ): BenchmarkWhatIfDto? {
+        val benchmark = benchmarks.findAllByEnabledTrueOrderBySortOrderAsc().firstOrNull { it.key == key } ?: return null
+        val sampleDates = valuation.sampleWindow(householdId, from, to, assetClass, holdingId)
+            ?: return BenchmarkWhatIfDto(key, emptyList(), partial = false)
+        val flows = valuation.cashFlows(householdId, assetClass, holdingId)
+        val start = minOf(sampleDates.first(), flows.firstOrNull()?.first ?: sampleDates.first())
+        val end = sampleDates.last()
+
+        val head = prices.findFirstByBenchmarkKeyAndPriceDateLessThanEqualOrderByPriceDateDesc(benchmark.key, start.minusDays(1))
+        val range = prices.findAllByBenchmarkKeyAndPriceDateBetweenOrderByPriceDateAsc(benchmark.key, start, end)
+        val closeFill = ForwardFill((listOfNotNull(head) + range).map { it.priceDate to it.close })
+        val fxFill = if (benchmark.currency == baseCurrency) null else fxForwardFill(benchmark.currency, start, end)
+        fun eurAt(date: LocalDate): BigDecimal? {
+            val close = closeFill.at(date) ?: return null
+            if (fxFill == null) return close
+            return fxFill.at(date)?.let { close.multiply(it, MathContext.DECIMAL64) }
+        }
+        val firstClose = (listOfNotNull(head) + range).firstOrNull()
+        val firstEur = firstClose?.let { eurAt(it.priceDate) }
+            ?: return BenchmarkWhatIfDto(key, sampleDates.map { BenchmarkWhatIfPointDto(it, null) }, partial = true)
+
+        var partial = false
+        var units = BigDecimal.ZERO
+        var next = 0
+        val points = sampleDates.map { date ->
+            while (next < flows.size && !flows[next].first.isAfter(date)) {
+                val (flowDate, amount) = flows[next++]
+                val eur = eurAt(flowDate) ?: firstEur.also { partial = true }
+                units = units.add(amount.divide(eur, MathContext.DECIMAL64), MathContext.DECIMAL64).max(BigDecimal.ZERO)
+            }
+            val eur = eurAt(date)
+            BenchmarkWhatIfPointDto(date, eur?.let { Money.normalize(units.multiply(it, MathContext.DECIMAL64)) })
+        }
+        return BenchmarkWhatIfDto(key, points, partial || points.any { it.value == null })
     }
 
     private fun buildSeries(benchmark: Benchmark, sampleDates: List<LocalDate>): BenchmarkSeriesDto {

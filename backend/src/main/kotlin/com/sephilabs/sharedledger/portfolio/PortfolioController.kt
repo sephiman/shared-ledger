@@ -1,5 +1,6 @@
 package com.sephilabs.sharedledger.portfolio
 
+import com.sephilabs.sharedledger.common.errors.AppException
 import com.sephilabs.sharedledger.common.Csv
 import com.sephilabs.sharedledger.household.HouseholdRepository
 import com.sephilabs.sharedledger.household.getOrThrow
@@ -7,6 +8,7 @@ import com.sephilabs.sharedledger.identity.auth.CurrentUser
 import com.sephilabs.sharedledger.observability.AppMetrics
 import com.sephilabs.sharedledger.portfolio.benchmark.BenchmarkDto
 import com.sephilabs.sharedledger.portfolio.benchmark.BenchmarkSeriesResponseDto
+import com.sephilabs.sharedledger.portfolio.benchmark.BenchmarkWhatIfDto
 import com.sephilabs.sharedledger.portfolio.benchmark.BenchmarkService
 import com.sephilabs.sharedledger.portfolio.price.ManualPriceRefreshService
 import com.sephilabs.sharedledger.portfolio.price.ManualRefreshOutcome
@@ -100,6 +102,27 @@ class PortfolioController(
     ): PortfolioEvolutionDto = valuation.evolution(householdId, from, to, assetClass, holdingId)
 
     /** Enabled benchmarks plus their stored-data extent, for the ROI-chart overlay selector. */
+    @GetMapping("/monthly-returns")
+    fun monthlyReturns(
+        @PathVariable householdId: UUID,
+        @RequestParam(required = false) assetClass: HoldingAssetClass?,
+        @RequestParam(required = false) holdingId: UUID?,
+    ): MonthlyReturnsDto = metrics.analyticsTimer("portfolio_monthly_returns").record<MonthlyReturnsDto> {
+        valuation.monthlyReturns(householdId, assetClass, holdingId)
+    }
+
+    /** The same cash flows replayed into one benchmark, for the "what if" line on the value chart. */
+    @GetMapping("/benchmark-what-if")
+    fun benchmarkWhatIf(
+        @PathVariable householdId: UUID,
+        @RequestParam key: String,
+        @RequestParam(required = false) from: LocalDate?,
+        @RequestParam(required = false) to: LocalDate?,
+        @RequestParam(required = false) assetClass: HoldingAssetClass?,
+        @RequestParam(required = false) holdingId: UUID?,
+    ): BenchmarkWhatIfDto = benchmarks.whatIf(householdId, from, to, assetClass, holdingId, key)
+        ?: throw AppException.notFound("BENCHMARK_NOT_FOUND")
+
     @GetMapping("/benchmarks")
     fun benchmarks(@PathVariable householdId: UUID): List<BenchmarkDto> = benchmarks.list()
 

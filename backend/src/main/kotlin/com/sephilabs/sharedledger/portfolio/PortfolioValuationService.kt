@@ -214,6 +214,71 @@ class PortfolioValuationService(
         to: LocalDate?,
         assetClass: HoldingAssetClass? = null,
         holdingId: UUID? = null,
+    ): PortfolioEvolutionDto = evolutionSeries(householdId, from, to, assetClass, holdingId, daily = false)
+
+    /** TWR per calendar month and per year over the whole history, chained from a daily (never sampled) curve so
+     *  month boundaries are exact. A month in which nothing was held yet is null, not 0 %. */
+    @Transactional(readOnly = true)
+    fun monthlyReturns(
+        householdId: UUID,
+        assetClass: HoldingAssetClass? = null,
+        holdingId: UUID? = null,
+    ): MonthlyReturnsDto {
+        val points = evolutionSeries(householdId, null, null, assetClass, holdingId, daily = true).points
+        val months = mutableListOf<MonthlyReturnDto>()
+        val years = mutableListOf<YearlyReturnDto>()
+        var monthStartFactor = BigDecimal.ONE
+        var yearStartFactor = BigDecimal.ONE
+        var yearHeld = false
+        val byMonth = points.groupBy { java.time.YearMonth.from(it.date) }
+        for ((month, monthPoints) in byMonth) {
+            val endFactor = BigDecimal.ONE.add(monthPoints.last().twrPct)
+            // Held at some point of the month, or carried in from the previous month-end.
+            val held = monthPoints.any { it.value.signum() > 0 }
+            months += MonthlyReturnDto(
+                month.year, month.monthValue,
+                if (held) ratio(endFactor, monthStartFactor) else null,
+            )
+            yearHeld = yearHeld || held
+            if (month.monthValue == 12 || month == byMonth.keys.last()) {
+                years += YearlyReturnDto(month.year, if (yearHeld) ratio(endFactor, yearStartFactor) else null)
+                yearStartFactor = endFactor
+                yearHeld = false
+            }
+            monthStartFactor = endFactor
+        }
+        return MonthlyReturnsDto(months, years)
+    }
+
+    private fun ratio(end: BigDecimal, start: BigDecimal): BigDecimal? =
+        if (start.signum() <= 0) null
+        else end.divide(start, MathContext.DECIMAL64).subtract(BigDecimal.ONE)
+            .setScale(PortfolioValuationCalculator.FRACTION_SCALE, RoundingMode.HALF_EVEN)
+
+    /** Signed base-currency cash flows (BUY +cost, SELL −proceeds) of the active holdings in scope, by trade date.
+     *  What-if benchmark replays these same flows into an index. */
+    @Transactional(readOnly = true)
+    fun cashFlows(
+        householdId: UUID,
+        assetClass: HoldingAssetClass? = null,
+        holdingId: UUID? = null,
+    ): List<Pair<LocalDate, BigDecimal>> {
+        val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)
+            .filter { it.active }
+            .filter { assetClass == null || it.assetClass == assetClass }
+            .filter { holdingId == null || it.id == holdingId }
+        return lotsByHolding(all).values.flatten()
+            .map { it.tradedOn to cashFlowBase(it.toEntry()) }
+            .sortedBy { it.first }
+    }
+
+    private fun evolutionSeries(
+        householdId: UUID,
+        from: LocalDate?,
+        to: LocalDate?,
+        assetClass: HoldingAssetClass?,
+        holdingId: UUID?,
+        daily: Boolean,
     ): PortfolioEvolutionDto {
         val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)
             .filter { it.active }
@@ -252,7 +317,11 @@ class PortfolioValuationService(
             holding.id to (lotsByHolding[holding.id] ?: emptyList()).map { it.toEntry() }
         }
 
-        val sampleDates = buildSampleDates(start, end)
+        val sampleDates = if (daily) {
+            generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
+        } else {
+            buildSampleDates(start, end)
+        }
 
         // Running TWR state chained across the sample dates (see the per-point comment).
         var prevValue: BigDecimal? = null
@@ -498,8 +567,17 @@ class PortfolioValuationService(
 
     /** Sorted (date, value) observations; at(d) returns the last value <= d. */
     private class ForwardFill(private val points: List<Pair<LocalDate, BigDecimal>>) {
-        fun at(date: LocalDate): BigDecimal? =
-            points.lastOrNull { !it.first.isAfter(date) }?.second
+        // Binary search: the daily monthly-returns curve calls this once per holding per day.
+        fun at(date: LocalDate): BigDecimal? {
+            var lo = 0
+            var hi = points.size - 1
+            var found = -1
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                if (points[mid].first.isAfter(date)) hi = mid - 1 else { found = mid; lo = mid + 1 }
+            }
+            return if (found < 0) null else points[found].second
+        }
     }
 
     companion object {

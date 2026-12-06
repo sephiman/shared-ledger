@@ -6,6 +6,7 @@ import {
   useBenchmarkSeries,
   usePortfolioEvolution,
   usePortfolioSummary,
+  useBenchmarkWhatIf,
   type HoldingAssetClass,
 } from "@/api/portfolio";
 import { Card, CardBody, CardHeader, Label, Select, Toggle } from "@/components/ui/primitives";
@@ -36,6 +37,7 @@ import { benchmarkColors, benchmarkColumnsByDate } from "./benchmarkOverlay";
 import { averagePrice, bucketTrades, monthTicks, sideAmount, tradesInRange, type TradeMarker } from "./tradeMarkers";
 import { BUY_COLOR, SELL_COLOR, TradesTooltip, tradeDot } from "./TradesTooltip";
 import { Ticker } from "@/components/ui/Ticker";
+import { DrawdownSection, MonthlyFlowsSection, MonthlyReturnsSection } from "./EvolutionSections";
 
 const VALUE_COLOR = "#0ea5e9";
 const INVESTED_COLOR = "#6b7280";
@@ -104,6 +106,8 @@ export function PortfolioEvolutionTab() {
   // Off by default: the chart is identical to today until the user opts a benchmark in.
   const [selectedBenchmarks, setSelectedBenchmarks] = useState<string[]>([]);
   const [showTrades, setShowTrades] = useState(true);
+  // Benchmark whose "same flows" value line overlays the value chart; "" = none.
+  const [whatIfKey, setWhatIfKey] = useState("");
 
   const holdingOptions = useMemo(
     () =>
@@ -188,6 +192,21 @@ export function PortfolioEvolutionTab() {
     return max;
   }, [trades]);
   const hasPriceSeries = !!holdingId && data.some((d) => d.price != null);
+
+  const { data: whatIf } = useBenchmarkWhatIf(household.householdId, filters, whatIfKey || null);
+  const valueChartData = useMemo(() => {
+    if (!whatIfKey || !whatIf || whatIf.key !== whatIfKey) return markedData;
+    const byDate = new Map(whatIf.points.map((p) => [p.date, p.value == null ? null : Number(p.value)]));
+    return markedData.map((d) => ({ ...d, whatIf: byDate.get(d.date) ?? null }));
+  }, [markedData, whatIf, whatIfKey]);
+  // Last date where both lines have a value: the "you would have" sentence compares like with like.
+  const whatIfEnd = useMemo(() => {
+    for (let i = valueChartData.length - 1; i >= 0; i--) {
+      const row = valueChartData[i] as { value: number; whatIf?: number | null };
+      if (row.whatIf != null) return { value: row.value, whatIf: row.whatIf };
+    }
+    return null;
+  }, [valueChartData]);
 
   const { data: benchmarks } = useBenchmarks(household.householdId);
   // Only hit the endpoint once the user opts in and there is a TWR curve to overlay onto.
@@ -396,9 +415,32 @@ export function PortfolioEvolutionTab() {
               </div>
             </div>
 
+            {benchmarks && benchmarks.some((b) => b.hasData) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <label htmlFor="what-if" className="text-gray-600 dark:text-gray-300">{t("portfolio.what_if_label")}</label>
+                <Select id="what-if" className="w-auto" value={whatIfKey} onChange={(e) => setWhatIfKey(e.target.value)}>
+                  <option value="">{t("portfolio.what_if_none")}</option>
+                  {benchmarks.filter((b) => b.hasData).map((b) => (
+                    <option key={b.key} value={b.key}>{benchmarkName(b.key)}</option>
+                  ))}
+                </Select>
+                {whatIfKey && whatIfEnd && (
+                  <span className="text-gray-600 dark:text-gray-300">
+                    {t("portfolio.what_if_result", { name: benchmarkName(whatIfKey), value: money(whatIfEnd.whatIf) })}{" "}
+                    <span className={whatIfEnd.value - whatIfEnd.whatIf >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+                      ({t("portfolio.what_if_diff", { diff: signedMoney(whatIfEnd.value - whatIfEnd.whatIf) })})
+                    </span>
+                  </span>
+                )}
+                {whatIfKey && whatIf?.partial && (
+                  <span className="text-xs text-amber-600 dark:text-amber-400">{t("portfolio.what_if_partial")}</span>
+                )}
+              </div>
+            )}
+
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={markedData} syncId={SYNC_ID} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <ComposedChart data={valueChartData} syncId={SYNC_ID} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis {...xAxisProps} />
                   <YAxis width={AXIS_WIDTH} tickFormatter={formatEuroTick} tick={{ fontSize: 12 }} />
@@ -447,6 +489,19 @@ export function PortfolioEvolutionTab() {
                     dot={false}
                     name={t("portfolio.realized_pnl")}
                   />
+                  {whatIfKey && (
+                    <Line
+                      type="monotone"
+                      dataKey="whatIf"
+                      stroke={benchmarkColor[whatIfKey] ?? ZERO_LINE_COLOR}
+                      strokeWidth={1.5}
+                      strokeDasharray="6 3"
+                      dot={false}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                      name={t("portfolio.what_if_line", { name: benchmarkName(whatIfKey) })}
+                    />
+                  )}
                   {showTrades && markerLines("mk_buy", "mk_sell")}
                 </ComposedChart>
               </ResponsiveContainer>
@@ -581,6 +636,14 @@ export function PortfolioEvolutionTab() {
               </div>
             )}
 
+            <MonthlyFlowsSection
+              rows={scopeRows}
+              from={data[0].date}
+              to={data[data.length - 1].date}
+              currency={household.currency}
+              axisWidth={AXIS_WIDTH}
+            />
+
             <div className="border-t border-border pt-4">
               <p className="font-medium">{t("portfolio.roi_twr")} %</p>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("portfolio.roi_twr_description")}</p>
@@ -677,6 +740,13 @@ export function PortfolioEvolutionTab() {
                 </p>
               )}
             </div>
+            <DrawdownSection data={data} xAxisProps={xAxisProps} syncId={SYNC_ID} axisWidth={AXIS_WIDTH} />
+
+            <MonthlyReturnsSection
+              householdId={household.householdId}
+              assetClass={assetClass || undefined}
+              holdingId={holdingId || undefined}
+            />
           </>
         )}
       </CardBody>

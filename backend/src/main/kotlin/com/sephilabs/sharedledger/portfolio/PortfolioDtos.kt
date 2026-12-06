@@ -262,6 +262,25 @@ data class PortfolioEvolutionPointDto(
     val avgCost: BigDecimal? = null,
 )
 
+data class MonthlyReturnDto(
+    val year: Int,
+    val month: Int,
+    // Scale-4 fraction; null when nothing was held during the month.
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    val returnPct: BigDecimal?,
+)
+
+data class YearlyReturnDto(
+    val year: Int,
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    val returnPct: BigDecimal?,
+)
+
+data class MonthlyReturnsDto(
+    val months: List<MonthlyReturnDto>,
+    val years: List<YearlyReturnDto>,
+)
+
 data class PortfolioEvolutionDto(
     val points: List<PortfolioEvolutionPointDto>,
 )

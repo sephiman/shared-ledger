@@ -10,6 +10,7 @@ import com.sephilabs.sharedledger.portfolio.HoldingProvider
 import com.sephilabs.sharedledger.portfolio.HoldingRequest
 import com.sephilabs.sharedledger.portfolio.HoldingService
 import com.sephilabs.sharedledger.portfolio.LotRequest
+import com.sephilabs.sharedledger.portfolio.LotType
 import com.sephilabs.sharedledger.portfolio.price.FxRate
 import com.sephilabs.sharedledger.portfolio.price.FxRateRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -90,6 +91,35 @@ class BenchmarkSeriesIntegrationTest @Autowired constructor(
     }
 
     /** A crypto holding with a lot so the TWR window resolves to [from]..[to]. */
+    @Test
+    fun `what-if replays the household's own buys and sells into the benchmark`() {
+        val (user, household) = seed()
+        val holding = holdingService.create(
+            household.id,
+            HoldingRequest(assetClass = HoldingAssetClass.fund, symbol = "FND"),
+            user,
+        )
+        // +10 000 on Jan 1, then a sale that withdraws 6 000 on Jan 3.
+        holdingService.addLot(household.id, holding.id, LotRequest(tradedOn = from, quantity = BigDecimal("1"), unitPrice = BigDecimal("10000")), user)
+        holdingService.addLot(
+            household.id, holding.id,
+            LotRequest(type = LotType.SELL, tradedOn = d3, quantity = BigDecimal("0.5"), unitPrice = BigDecimal("12000")),
+            user,
+        )
+        val key = insertBenchmark("bench_whatif", currency = "EUR")
+        storeClose(key, from, "100")
+        storeClose(key, d2, "110")
+        storeClose(key, d3, "120")
+
+        val whatIf = checkNotNull(service.whatIf(household.id, from, to, null, null, key))
+
+        assertThat(whatIf.partial).isFalse()
+        // 100 units bought at 100; on Jan 3 the 6 000 withdrawn sells 50 of them at 120.
+        assertThat(whatIf.points.map { it.value }).usingElementComparator { a, b -> a!!.compareTo(b!!) }
+            .containsExactly(BigDecimal("10000"), BigDecimal("11000"), BigDecimal("6000"), BigDecimal("6000"))
+        assertThat(service.whatIf(household.id, from, to, null, null, "no_such_benchmark")).isNull()
+    }
+
     private fun seedWithWindow(): Pair<User, Household> {
         val (user, household) = seed()
         val holding = holdingService.create(

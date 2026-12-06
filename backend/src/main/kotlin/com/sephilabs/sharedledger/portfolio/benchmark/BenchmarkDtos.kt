@@ -39,3 +39,17 @@ data class BenchmarkSeriesDto(
 data class BenchmarkSeriesResponseDto(
     val series: List<BenchmarkSeriesDto>,
 )
+
+data class BenchmarkWhatIfPointDto(
+    val date: LocalDate,
+    // Base-currency value of the replayed flows; null where the benchmark has no close (or FX) yet.
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    val value: BigDecimal?,
+)
+
+/** The household's own cash flows replayed into one benchmark, on the evolution curve's sample dates. */
+data class BenchmarkWhatIfDto(
+    val key: String,
+    val points: List<BenchmarkWhatIfPointDto>,
+    val partial: Boolean,
+)

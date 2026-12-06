@@ -359,6 +359,27 @@ class PortfolioValuationIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `monthly returns chain the daily curve per calendar month and per year`() {
+        val (user, household) = seed()
+        val coinId = "btc-monthly-${System.nanoTime()}"
+        val holding = createLinkedCrypto(household.id, user, "BTC", coinId)
+        addLot(household.id, holding.id, user, LocalDate.of(2026, 1, 15), "1", "100")
+        storePrice("coingecko", coinId, "EUR", LocalDate.of(2026, 1, 15), "100")
+        storePrice("coingecko", coinId, "EUR", LocalDate.of(2026, 1, 31), "110")
+        storePrice("coingecko", coinId, "EUR", LocalDate.of(2026, 2, 28), "99")
+
+        val result = service.monthlyReturns(household.id, holdingId = holding.id)
+
+        val jan = result.months.first()
+        assertThat(jan.year to jan.month).isEqualTo(2026 to 1)
+        assertThat(jan.returnPct).isEqualByComparingTo(BigDecimal("0.10"))
+        assertThat(result.months[1].returnPct).isEqualByComparingTo(BigDecimal("-0.10"))
+        assertThat(result.months[2].returnPct).isEqualByComparingTo(BigDecimal.ZERO)
+        // 100 -> 99 over the year.
+        assertThat(result.years.first { it.year == 2026 }.returnPct).isEqualByComparingTo(BigDecimal("-0.01"))
+    }
+
+    @Test
     fun `evolution filters by asset class and by holding`() {
         val (user, household) = seed()
         val coinId = "btc-filter-${System.nanoTime()}"

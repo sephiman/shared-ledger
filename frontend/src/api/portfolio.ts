@@ -444,6 +444,40 @@ export function useBenchmarkSeries(
   });
 }
 
+export interface BenchmarkWhatIf {
+  key: string;
+  // Base-currency value of the household's own flows replayed into the benchmark; null before its data starts.
+  points: { date: string; value: string | null }[];
+  partial: boolean;
+}
+
+export function useBenchmarkWhatIf(householdId: string, filters: EvolutionFilters, key: string | null) {
+  return useQuery({
+    queryKey: ["portfolio", householdId, "benchmark-what-if", filters, key],
+    queryFn: async () =>
+      (
+        await apiClient.get<BenchmarkWhatIf>(`/households/${householdId}/portfolio/benchmark-what-if`, {
+          params: { ...filters, key },
+        })
+      ).data,
+    enabled: !!key,
+  });
+}
+
+export interface MonthlyReturns {
+  // Fractions (0.0123 = +1.23 %); null when nothing was held that month / year.
+  months: { year: number; month: number; returnPct: string | null }[];
+  years: { year: number; returnPct: string | null }[];
+}
+
+export function useMonthlyReturns(householdId: string, filters: Pick<EvolutionFilters, "assetClass" | "holdingId">) {
+  return useQuery({
+    queryKey: ["portfolio", householdId, "monthly-returns", filters],
+    queryFn: async () =>
+      (await apiClient.get<MonthlyReturns>(`/households/${householdId}/portfolio/monthly-returns`, { params: filters })).data,
+  });
+}
+
 export function useSymbolSearch(householdId: string, assetClass: HoldingAssetClass, query: string) {
   return useQuery({
     queryKey: ["portfolio", householdId, "symbol-search", assetClass, query],
