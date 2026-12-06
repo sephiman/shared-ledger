@@ -23,21 +23,16 @@ function currentBasePrice(row: HoldingSummary): number | null {
   return Number(row.currentValue) / qty;
 }
 
-/** Trades of [rows] grouped onto the chart's sample dates: each trade lands on the first sample on or after
- *  its date, so coarse "all time" sampling still shows every trade. Trades outside the range are dropped. */
-export function bucketTrades(rows: HoldingSummary[], sampleDates: string[]): Map<string, TradeMarker[]> {
-  const buckets = new Map<string, TradeMarker[]>();
-  if (sampleDates.length === 0) return buckets;
-  const first = sampleDates[0];
-  const last = sampleDates[sampleDates.length - 1];
+/** Every trade of [rows] dated within [from, to] (ISO dates, inclusive), oldest first. */
+export function tradesInRange(rows: HoldingSummary[], from: string, to: string): TradeMarker[] {
+  const out: TradeMarker[] = [];
   for (const row of rows) {
     const now = currentBasePrice(row);
     for (const lot of row.holding.lots) {
-      if (lot.tradedOn < first || lot.tradedOn > last) continue;
-      const date = sampleDates[lowerBound(sampleDates, lot.tradedOn)];
+      if (lot.tradedOn < from || lot.tradedOn > to) continue;
       // Trimmed so FX float noise never widens the price formatting to 20 decimals.
       const priceBase = Number((Number(lot.unitPrice) * Number(lot.fxRateToBase)).toPrecision(10));
-      const marker: TradeMarker = {
+      out.push({
         lotId: lot.id,
         symbol: row.holding.symbol,
         type: lot.type,
@@ -47,13 +42,23 @@ export function bucketTrades(rows: HoldingSummary[], sampleDates: string[]): Map
         amountBase: Number(lot.amountBase),
         returnPct: lot.type === "BUY" && now != null && priceBase > 0 ? (now / priceBase - 1) * 100 : null,
         realizedPnl: lot.type === "SELL" && lot.realizedPnl != null ? Number(lot.realizedPnl) : null,
-      };
-      const list = buckets.get(date);
-      if (list) list.push(marker);
-      else buckets.set(date, [marker]);
+      });
     }
   }
-  for (const list of buckets.values()) list.sort((a, b) => a.tradedOn.localeCompare(b.tradedOn));
+  return out.sort((a, b) => a.tradedOn.localeCompare(b.tradedOn));
+}
+
+/** Trades of [rows] grouped onto the chart's sample dates: each trade lands on the first sample on or after
+ *  its date, so coarse "all time" sampling still shows every trade. Trades outside the range are dropped. */
+export function bucketTrades(rows: HoldingSummary[], sampleDates: string[]): Map<string, TradeMarker[]> {
+  const buckets = new Map<string, TradeMarker[]>();
+  if (sampleDates.length === 0) return buckets;
+  for (const marker of tradesInRange(rows, sampleDates[0], sampleDates[sampleDates.length - 1])) {
+    const date = sampleDates[lowerBound(sampleDates, marker.tradedOn)];
+    const list = buckets.get(date);
+    if (list) list.push(marker);
+    else buckets.set(date, [marker]);
+  }
   return buckets;
 }
 

@@ -85,7 +85,12 @@ export function TradesTooltip({
                 </span>
                 <span className="font-medium">
                   {tr.type === "BUY" ? t("portfolio.trade_buy") : t("portfolio.trade_sell")}
-                  {showSymbol ? ` ${tr.symbol}` : ""}
+                  {showSymbol && (
+                    <span className="notranslate" translate="no">
+                      {" "}
+                      {tr.symbol}
+                    </span>
+                  )}
                 </span>
                 <span className="text-gray-500 dark:text-gray-400"> · {formatDate(tr.tradedOn, lang)}</span>
               </p>

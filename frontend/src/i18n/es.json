@@ -926,7 +926,13 @@
     "trade_sell": "Venta",
     "trade_since": "Desde entonces",
     "trade_more_one": "+{{count}} operación más",
-    "trade_more_other": "+{{count}} operaciones más"
+    "trade_more_other": "+{{count}} operaciones más",
+    "purchase_map": "Mapa de compras",
+    "purchase_map_description": "Cada punto es una compra del periodo, colocada según cuánto ha cambiado el precio desde lo que pagaste; el tamaño es el importe. Por encima de cero, la compra va ganando.",
+    "allocation_others": "Otros",
+    "allocation_treemap_description": "El tamaño es el valor actual; el color, el % de P&G no realizado (rojo pérdida, verde ganancia).",
+    "pnl_by_holding": "Ganancia / pérdida por activo",
+    "pnl_by_holding_description": "P&G realizado más no realizado de cada activo desde su primera compra, incluidas las posiciones cerradas."
   },
   "lendings": {
     "header_description": "Dinero que prestas a otras personas — solo seguimiento. No se cuenta en tu Patrimonio (una decisión deliberada) y no está vinculado a transacciones.",

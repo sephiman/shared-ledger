@@ -926,7 +926,13 @@
     "trade_sell": "Sale",
     "trade_since": "Since then",
     "trade_more_one": "+{{count}} more trade",
-    "trade_more_other": "+{{count}} more trades"
+    "trade_more_other": "+{{count}} more trades",
+    "purchase_map": "Purchase map",
+    "purchase_map_description": "Each dot is a buy in the period, placed at how far today's price is from what you paid; size is the amount. Above zero the purchase is in profit.",
+    "allocation_others": "Others",
+    "allocation_treemap_description": "Tile size is the current value; colour is the unrealized P&L % (red loss, green gain).",
+    "pnl_by_holding": "Gain / loss by holding",
+    "pnl_by_holding_description": "Realized plus unrealized P&L of each holding since you first bought it, closed positions included."
   },
   "lendings": {
     "header_description": "Money you lend to others — tracking only. Not counted toward your Wealth (a deliberate choice) and not linked to transactions.",

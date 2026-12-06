@@ -20,15 +20,20 @@ import {
   LineChart,
   ReferenceLine,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
+  ZAxis,
+  type LegendPayload,
 } from "recharts";
-import { formatCompactMoney, formatMoney, formatPercent, formatPrice } from "@/lib/money";
+import { formatCompactMoney, formatMoney, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
+import { parseISO } from "date-fns";
 import { ChartTooltip } from "@/components/charts/ChartTooltip";
 import { benchmarkColors, benchmarkColumnsByDate } from "./benchmarkOverlay";
-import { averagePrice, bucketTrades, monthTicks, sideAmount } from "./tradeMarkers";
+import { averagePrice, bucketTrades, monthTicks, sideAmount, tradesInRange, type TradeMarker } from "./tradeMarkers";
 import { BUY_COLOR, SELL_COLOR, TradesTooltip, tradeDot } from "./TradesTooltip";
 
 const VALUE_COLOR = "#0ea5e9";
@@ -136,15 +141,25 @@ export function PortfolioEvolutionTab() {
   );
 
   // Trades of the holdings in scope, grouped onto the chart's sample dates (same filter as the backend).
-  const trades = useMemo(() => {
-    const rows = (summary?.holdings ?? []).filter(
-      (r) =>
-        r.holding.active &&
-        (!assetClass || r.holding.assetClass === assetClass) &&
-        (!holdingId || r.holding.id === holdingId),
-    );
-    return bucketTrades(rows, data.map((d) => d.date));
-  }, [summary, assetClass, holdingId, data]);
+  const scopeRows = useMemo(
+    () =>
+      (summary?.holdings ?? []).filter(
+        (r) =>
+          r.holding.active &&
+          (!assetClass || r.holding.assetClass === assetClass) &&
+          (!holdingId || r.holding.id === holdingId),
+      ),
+    [summary, assetClass, holdingId],
+  );
+  const trades = useMemo(() => bucketTrades(scopeRows, data.map((d) => d.date)), [scopeRows, data]);
+
+  // Purchase map: every buy of the period, plotted at how far today's price is from what was paid.
+  const purchases = useMemo(() => {
+    if (data.length === 0) return [];
+    return tradesInRange(scopeRows, data[0].date, data[data.length - 1].date)
+      .filter((tr) => tr.type === "BUY" && tr.returnPct != null)
+      .map((tr) => ({ ...tr, t: parseISO(tr.tradedOn).getTime(), y: tr.returnPct as number }));
+  }, [scopeRows, data]);
 
   // Marker columns ride on the rows: value chart at the portfolio value, price chart at the traded price.
   const markedData = useMemo(
@@ -218,7 +233,8 @@ export function PortfolioEvolutionTab() {
     const last = data[data.length - 1];
     const build = (start: number, end: number) => {
       const deltaAbs = end - start;
-      const deltaPct = start !== 0 ? (deltaAbs / Math.abs(start)) * 100 : null;
+      // A % change is only meaningful from a positive base: from −6.8k to −61k is not "−793 %".
+      const deltaPct = start > 0 ? (deltaAbs / start) * 100 : null;
       return { start, end, deltaAbs, deltaPct };
     };
     return {
@@ -290,6 +306,22 @@ export function PortfolioEvolutionTab() {
     />,
   ];
 
+  // Recharts has no down-triangle legend icon, so sales would show as ▲; draw the legend ourselves.
+  const renderLegend = ({ payload }: { payload?: ReadonlyArray<LegendPayload> }) => (
+    <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
+      {(payload ?? []).map((entry) => {
+        const key = String(entry.dataKey ?? entry.value);
+        const icon = key.startsWith("mk_buy") ? "▲" : key.startsWith("mk_sell") ? "▼" : "━";
+        return (
+          <li key={key} style={{ color: entry.color }} className="inline-flex items-center gap-1">
+            <span aria-hidden>{icon}</span>
+            {entry.value}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   const xAxisProps = {
     dataKey: "date",
     tickFormatter: formatXTick,
@@ -326,7 +358,7 @@ export function PortfolioEvolutionTab() {
             <Select value={holdingId} onChange={(e) => setHoldingId(e.target.value)}>
               <option value="">{t("common.all")}</option>
               {holdingOptions.map((h) => (
-                <option key={h.id} value={h.id}>
+                <option key={h.id} value={h.id} className="notranslate" translate="no">
                   {h.symbol}{h.label ? ` — ${h.label}` : ""}
                 </option>
               ))}
@@ -380,7 +412,7 @@ export function PortfolioEvolutionTab() {
                       />
                     )}
                   />
-                  <Legend />
+                  <Legend content={renderLegend} />
                   <Area
                     type="monotone"
                     dataKey="value"
@@ -447,7 +479,7 @@ export function PortfolioEvolutionTab() {
                           />
                         )}
                       />
-                      <Legend />
+                      <Legend content={renderLegend} />
                       <Line
                         type="monotone"
                         dataKey="price"
@@ -468,6 +500,81 @@ export function PortfolioEvolutionTab() {
                       />
                       {showTrades && markerLines("mk_buyPrice", "mk_sellPrice")}
                     </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            {purchases.length > 0 && (
+              <div className="border-t border-border pt-4">
+                <p className="font-medium">{t("portfolio.purchase_map")}</p>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  {t("portfolio.purchase_map_description")}
+                </p>
+                <div className="mt-3 h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis
+                        type="number"
+                        dataKey="t"
+                        domain={[parseISO(data[0].date).getTime(), parseISO(data[data.length - 1].date).getTime()]}
+                        ticks={xTicks?.map((d) => parseISO(d).getTime())}
+                        tickFormatter={(v: number) => formatDate(new Date(v), i18n.language, xPattern)}
+                        tickMargin={8}
+                        tick={{ fontSize: 12 }}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        width={AXIS_WIDTH}
+                        tickFormatter={formatPctTick}
+                        tick={{ fontSize: 12 }}
+                      />
+                      <ZAxis type="number" dataKey="amountBase" range={[30, 400]} />
+                      <ReferenceLine y={0} stroke={ZERO_LINE_COLOR} strokeWidth={1} />
+                      <Tooltip
+                        cursor={{ strokeDasharray: "3 3" }}
+                        content={({ active, payload }) => {
+                          const p = payload?.[0]?.payload as (TradeMarker & { y: number }) | undefined;
+                          if (!active || !p) return null;
+                          return (
+                            <div className="rounded-md border border-border-strong bg-overlay p-2 text-xs text-gray-900 shadow-sm dark:text-gray-100">
+                              <p className="mb-1 font-medium">
+                                <span className="notranslate" translate="no">{p.symbol}</span> ·{" "}
+                                {formatDate(p.tradedOn, i18n.language)}
+                              </p>
+                              <p className="tabular-nums text-gray-600 dark:text-gray-300">
+                                {formatQuantity(p.quantity, i18n.language)} ×{" "}
+                                {formatPrice(p.priceBase, household.currency, i18n.language)} = {money(p.amountBase)}
+                              </p>
+                              <p className="tabular-nums">
+                                <span className="text-gray-500 dark:text-gray-400">{t("portfolio.trade_since")}: </span>
+                                <span className={p.y >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+                                  {signedPct(p.y)}
+                                </span>
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Scatter
+                        data={purchases}
+                        isAnimationActive={false}
+                        name={t("portfolio.trade_buys")}
+                        // A circle whose area is the ZAxis size, as the default symbol draws it, coloured by sign.
+                        shape={(props: { cx?: number; cy?: number; size?: number; payload?: { y: number } }) => (
+                          <circle
+                            cx={props.cx}
+                            cy={props.cy}
+                            r={Math.sqrt((props.size ?? 64) / Math.PI)}
+                            fill={(props.payload?.y ?? 0) >= 0 ? BUY_COLOR : SELL_COLOR}
+                            fillOpacity={0.75}
+                            stroke="#0f172a"
+                          />
+                        )}
+                      />
+                    </ScatterChart>
                   </ResponsiveContainer>
                 </div>
               </div>
