@@ -11,16 +11,18 @@ import { LendingsTab } from "../lendings/LendingsTab";
 import { HoldingsTab } from "../portfolio/HoldingsTab";
 import { PortfolioAllocationTab } from "../portfolio/PortfolioAllocationTab";
 import { PortfolioEvolutionTab } from "../portfolio/PortfolioEvolutionTab";
-import { RealizedGainsTab } from "../portfolio/RealizedGainsTab";
+import { TaxesTab } from "../taxes/TaxesTab";
 
-type Tab = "holdings" | "allocation" | "evolution" | "gains" | "snapshots" | "flows" | "assets" | "liabilities" | "lendings";
+type Tab = "holdings" | "allocation" | "evolution" | "taxes" | "snapshots" | "flows" | "assets" | "liabilities" | "lendings";
 
-const TABS: Tab[] = ["holdings", "allocation", "evolution", "gains", "snapshots", "flows", "assets", "liabilities", "lendings"];
+const TABS: Tab[] = ["holdings", "allocation", "evolution", "taxes", "snapshots", "flows", "assets", "liabilities", "lendings"];
 
 export function NetWorthPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = TABS.find((it) => it === searchParams.get("tab")) ?? "holdings";
+  // "gains" was the tab's name before taxes joined it; old links still land there.
+  const requested = searchParams.get("tab") === "gains" ? "taxes" : searchParams.get("tab");
+  const initialTab = TABS.find((it) => it === requested) ?? "holdings";
   const [tab, setTab] = useState<Tab>(initialTab);
 
   const selectTab = (id: Tab) => {
@@ -36,7 +38,7 @@ export function NetWorthPage() {
     { value: "holdings", label: t("portfolio.title") },
     { value: "allocation", label: t("portfolio.allocation") },
     { value: "evolution", label: t("portfolio.evolution") },
-    { value: "gains", label: t("portfolio.gains_tab") },
+    { value: "taxes", label: t("taxes.tab") },
     { value: "snapshots", label: t("networth.snapshots") },
     { value: "flows", label: t("networth.flows") },
     { value: "assets", label: t("networth.assets") },
@@ -66,7 +68,7 @@ export function NetWorthPage() {
           </section>
         </div>
       )}
-      {tab === "gains" && <RealizedGainsTab />}
+      {tab === "taxes" && <TaxesTab />}
       {tab === "snapshots" && <SnapshotsTab />}
       {tab === "flows" && <FlowsTab />}
       {tab === "assets" && <AssetsTab />}

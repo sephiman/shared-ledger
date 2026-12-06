@@ -28,6 +28,7 @@ import com.sephilabs.sharedledger.notification.TelegramSettingsRepository
 import com.sephilabs.sharedledger.portfolio.HoldingRepository
 import com.sephilabs.sharedledger.portfolio.alert.PriceAlertRepository
 import com.sephilabs.sharedledger.recurring.RecurringTemplateRepository
+import com.sephilabs.sharedledger.tax.TaxYearSettingsRepository
 import com.sephilabs.sharedledger.transaction.TransactionRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -60,6 +61,7 @@ class HouseholdDataWipeService(
     private val fireTaxBrackets: FireTaxBracketRepository,
     private val telegramSettings: TelegramSettingsRepository,
     private val autoSnapshotSettings: AutoSnapshotSettingsRepository,
+    private val taxYearSettings: TaxYearSettingsRepository,
     private val bankSyncSchedules: BankSyncScheduleRepository,
     private val cashAdjustments: CashAdjustmentRepository,
     private val cashEstimateSettings: CashEstimateSettingsRepository,
@@ -116,16 +118,17 @@ class HouseholdDataWipeService(
         val autoSnapshotCount = autoSnapshotSettings.hardDeleteAllByHouseholdId(householdId)
         val cashSettingsCount = cashEstimateSettings.hardDeleteAllByHouseholdId(householdId)
         val aiSettingsCount = aiSuggestionSettings.hardDeleteAllByHouseholdId(householdId)
+        val taxSettingsCount = taxYearSettings.hardDeleteAllByHouseholdId(householdId)
 
         log.info(
             "household_data_wipe household={} by_user={} tx={} mv={} snap={} snap_liab_balances={} cash_adj={} " +
                 "recurring={} budgets={} custom_categories={} price_alerts={} holdings={} assets={} liabilities={} lendings={} " +
                 "pending={} rules={} auth_sessions={} bank_connections={} bank_credentials={} bank_sync_schedule={} fire={} fire_brackets={} telegram={} auto_snapshot={} cash_settings={} " +
-                "ai_runs={} rule_generalisation_runs={} fire_ai_runs={} analytics_ai_runs={} review_decisions={} ai_settings={}",
+                "ai_runs={} rule_generalisation_runs={} fire_ai_runs={} analytics_ai_runs={} review_decisions={} ai_settings={} tax_settings={}",
             householdId, byUserId, txCount, movementCount, snapshotCount, balanceCount, cashAdjustmentCount,
             recurringCount, budgetCount, customCategoryCount, priceAlertCount, holdingCount, assetCount, liabilityCount, lendingCount,
             pendingCount, ruleCount, authSessionCount, connectionCount, bankCredentialCount, bankSyncScheduleCount, fireCount, fireBracketCount, telegramCount, autoSnapshotCount, cashSettingsCount,
-            aiRunCount, ruleGeneralisationRunCount, fireAiRunCount, analyticsAiRunCount, spendingReviewDecisionCount, aiSettingsCount,
+            aiRunCount, ruleGeneralisationRunCount, fireAiRunCount, analyticsAiRunCount, spendingReviewDecisionCount, aiSettingsCount, taxSettingsCount,
         )
     }
 }

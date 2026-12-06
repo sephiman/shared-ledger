@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { realizedGainsCsvUrl, usePortfolioSummary, useRealizedGains } from "@/api/portfolio";
-import { Card, CardBody, CardHeader, Label, Select } from "@/components/ui/primitives";
+import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { formatMoney, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { Ticker } from "@/components/ui/Ticker";
-import { feesForYear, tradeYears } from "./performanceStats";
+import { feesForYear } from "./performanceStats";
 
 function tone(v: number): string {
   if (v > 0) return "text-green-600 dark:text-green-400";
@@ -14,35 +14,18 @@ function tone(v: number): string {
   return "";
 }
 
-export function RealizedGainsTab() {
+/** Sales and fees of one fiscal year; the year is chosen by the surrounding Taxes tab. */
+export function RealizedGainsSection({ year }: { year: number }) {
   const { t, i18n } = useTranslation();
   const household = useActiveHousehold();
   const lang = i18n.language;
-  // null = the latest year with sales, which the backend picks.
-  const [year, setYear] = useState<number | null>(null);
   const { data } = useRealizedGains(household.householdId, year);
   const { data: summary } = usePortfolioSummary(household.householdId);
   const holdingRows = useMemo(() => summary?.holdings ?? [], [summary]);
-  // Years with a sale (gains) or any trade (fees), newest first.
-  const years = useMemo(
-    () => [...new Set([...(data?.years ?? []), ...tradeYears(holdingRows)])].sort((a, b) => b - a),
-    [data, holdingRows],
-  );
-  const shownYear = year ?? data?.year ?? years[0] ?? null;
-  const fees = useMemo(() => (shownYear == null ? null : feesForYear(holdingRows, shownYear)), [holdingRows, shownYear]);
+  const fees = useMemo(() => feesForYear(holdingRows, year), [holdingRows, year]);
 
   const money = (v: string | number) => formatMoney(v, household.currency, lang);
   const signedMoney = (v: string) => `${Number(v) > 0 ? "+" : ""}${money(v)}`;
-
-  if (data && summary && years.length === 0) {
-    return (
-      <Card>
-        <CardBody>
-          <p className="text-gray-500 dark:text-gray-400">{t("portfolio.gains_empty")}</p>
-        </CardBody>
-      </Card>
-    );
-  }
 
   const cards = data
     ? [
@@ -63,9 +46,9 @@ export function RealizedGainsTab() {
               <p className="font-medium">{t("portfolio.gains_title")}</p>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("portfolio.gains_description")}</p>
             </div>
-            {data?.year != null && data.rows.length > 0 && (
+            {data && data.rows.length > 0 && (
               <a
-                href={realizedGainsCsvUrl(household.householdId, data.year)}
+                href={realizedGainsCsvUrl(household.householdId, year)}
                 download
                 className="inline-flex items-center justify-center rounded-md border border-border-strong bg-raised px-4 py-2 text-sm font-medium text-gray-900 hover:bg-raised-hover dark:text-gray-100"
               >
@@ -73,16 +56,6 @@ export function RealizedGainsTab() {
               </a>
             )}
           </div>
-          {data && (
-            <div className="mt-3 w-32">
-              <Label>{t("portfolio.gains_year")}</Label>
-              <Select value={String(shownYear ?? "")} onChange={(e) => setYear(Number(e.target.value))}>
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </Select>
-            </div>
-          )}
         </CardHeader>
         <CardBody className="space-y-4">
           {!data ? (
@@ -99,7 +72,7 @@ export function RealizedGainsTab() {
               </div>
 
               {data.rows.length === 0 ? (
-                <p className="text-sm text-gray-500 dark:text-gray-400">{t("portfolio.gains_none_year", { year: shownYear })}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{t("portfolio.gains_none_year", { year })}</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs xl:text-sm">
@@ -149,10 +122,10 @@ export function RealizedGainsTab() {
         </CardBody>
       </Card>
 
-      {fees && fees.rows.length > 0 && (
+      {fees.rows.length > 0 && (
         <Card>
           <CardHeader>
-            <p className="font-medium">{t("portfolio.fees_title", { year: shownYear })}</p>
+            <p className="font-medium">{t("portfolio.fees_title", { year })}</p>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("portfolio.fees_description")}</p>
           </CardHeader>
           <CardBody className="space-y-4">

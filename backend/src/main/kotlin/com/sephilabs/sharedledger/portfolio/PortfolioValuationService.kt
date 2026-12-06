@@ -262,13 +262,14 @@ class PortfolioValuationService(
         householdId: UUID,
         assetClass: HoldingAssetClass? = null,
         holdingId: UUID? = null,
+        includeFees: Boolean = true,
     ): List<Pair<LocalDate, BigDecimal>> {
         val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)
             .filter { it.active }
             .filter { assetClass == null || it.assetClass == assetClass }
             .filter { holdingId == null || it.id == holdingId }
         return lotsByHolding(all).values.flatten()
-            .map { it.tradedOn to cashFlowBase(it.toEntry()) }
+            .map { it.tradedOn to cashFlowBase(it.toEntry(), includeFees) }
             .sortedBy { it.first }
     }
 
@@ -541,9 +542,9 @@ class PortfolioValuationService(
     }
 
     /** Signed base-currency cash flow of a ledger entry: +cost for a BUY, −proceeds for a SELL. */
-    private fun cashFlowBase(e: PortfolioValuationCalculator.LedgerEntry): BigDecimal {
+    private fun cashFlowBase(e: PortfolioValuationCalculator.LedgerEntry, includeFees: Boolean = true): BigDecimal {
         val gross = e.quantity.multiply(e.unitPrice, MathContext.DECIMAL64)
-        val net = when (e.type) {
+        val net = if (!includeFees) gross else when (e.type) {
             LotType.BUY -> gross.add(e.fee ?: BigDecimal.ZERO, MathContext.DECIMAL64)
             LotType.SELL -> gross.subtract(e.fee ?: BigDecimal.ZERO, MathContext.DECIMAL64)
         }
