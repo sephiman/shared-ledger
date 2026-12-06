@@ -170,6 +170,7 @@ class HoldingService(
             fee = request.fee,
             fxRateToBase = fxRateToBase(currency, request.tradedOn),
             note = request.note?.trim()?.takeIf { it.isNotEmpty() },
+            includeInTaxes = request.includeInTaxes,
             createdByUserId = by.id,
             updatedByUserId = by.id,
         )
@@ -205,6 +206,7 @@ class HoldingService(
         lot.currency = currency
         lot.fee = request.fee
         lot.note = request.note?.trim()?.takeIf { it.isNotEmpty() }
+        lot.includeInTaxes = request.includeInTaxes
         lot.updatedByUserId = by.id
         val newEntries = ledgerEntries(holding.id, exclude = lot.id) + lot.toEntry()
         validateLedger(newEntries)
@@ -228,6 +230,24 @@ class HoldingService(
         requestPriceBackfill(holding.id, previousEntries, remainingEntries, newHead = null)
         notifyTrade(holding, lot, NotifyAction.DELETE, by)
         log.info("holding_lot_deleted holding={} lot={}", holding.id, lot.id)
+    }
+
+    /** Flips whether a lot counts in tax estimates without replaying or emitting a trade notification. */
+    @Transactional
+    fun setLotTaxInclusion(
+        householdId: UUID,
+        holdingId: UUID,
+        lotId: UUID,
+        includeInTaxes: Boolean,
+        by: User,
+    ): LotDto {
+        val holding = loadOwn(householdId, holdingId)
+        val lot = lots.findByIdAndHoldingId(lotId, holding.id)
+            ?: throw AppException.notFound("HOLDING_LOT_NOT_FOUND")
+        lot.includeInTaxes = includeInTaxes
+        lot.updatedByUserId = by.id
+        log.info("holding_lot_tax_inclusion_updated holding={} lot={} include_in_taxes={}", holding.id, lot.id, includeInTaxes)
+        return toDto(lot)
     }
 
     /** Publishes a buy/sell notification (Telegram etc.); holding lifecycle stays silent. */
@@ -294,7 +314,7 @@ class HoldingService(
             Csv.row(
                 "type", "asset_class", "symbol", "label", "native_currency", "isin",
                 "provider", "provider_symbol",
-                "traded_on", "quantity", "unit_price", "cost_currency", "fee", "note",
+                "traded_on", "quantity", "unit_price", "cost_currency", "fee", "note", "include_in_taxes",
             )
         )
         for (holding in holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)) {
@@ -316,6 +336,7 @@ class HoldingService(
                         lot.currency,
                         lot.fee?.let { Csv.decimal(it) },
                         lot.note,
+                        lot.includeInTaxes,
                     )
                 )
             }
@@ -380,6 +401,7 @@ class HoldingService(
         fee = lot.fee,
         fxRateToBase = lot.fxRateToBase,
         note = lot.note,
+        includeInTaxes = lot.includeInTaxes,
         amountBase = lotAmountBase(lot),
         // BUY carries a remaining position; SELL only a realized figure. Unrealized is filled
         // in later by the valuation service, which has the current price.

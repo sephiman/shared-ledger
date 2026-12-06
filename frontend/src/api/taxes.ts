@@ -19,6 +19,7 @@ export interface TaxWealth {
   date: string;
   cash: string;
   investments: string;
+  excludedInvestments: string;
   lent: string;
   property: string;
   vehicles: string;

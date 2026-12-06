@@ -54,6 +54,9 @@ class HoldingLot(
     @Column(name = "note", length = 500)
     var note: String? = null,
 
+    @Column(name = "include_in_taxes", nullable = false)
+    var includeInTaxes: Boolean = true,
+
     @Column(name = "created_by_user_id", nullable = false)
     var createdByUserId: UUID,
 

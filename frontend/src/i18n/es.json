@@ -781,6 +781,8 @@
     "lot_currency": "Divisa",
     "fee": "Comisión",
     "note": "Nota",
+    "include_in_taxes": "Incluir en impuestos",
+    "excluded_from_taxes": "Fuera de impuestos",
     "lots": "Operaciones",
     "add_lot": "Añadir compra",
     "edit_lot": "Editar operación",
@@ -1076,6 +1078,7 @@
     "wealth": {
       "cash": "Efectivo",
       "investments": "Inversiones",
+      "excludedInvestments": "Excluido de impuestos",
       "lent": "Prestado a terceros",
       "property": "Inmuebles",
       "vehicles": "Vehículos",
@@ -1090,7 +1093,14 @@
     "debts_title": "Deudas",
     "debts_mortgage": "Hipoteca de mi vivienda",
     "debts_help_nl": "Marca la hipoteca de tu vivienda: va en box 1 y no resta en box 3. Es el mismo tipo que en Pasivos.",
-    "debts_help_es": "Marca la hipoteca de tu vivienda habitual: se resta del valor de la vivienda antes de su exención. Es el mismo tipo que en Pasivos."
+    "debts_help_es": "Marca la hipoteca de tu vivienda habitual: se resta del valor de la vivienda antes de su exención. Es el mismo tipo que en Pasivos.",
+    "crypto_lots_title": "Lotes de cripto incluidos en impuestos",
+    "crypto_lots_all_included": "Todos incluidos",
+    "crypto_lots_excluded_count": "{{excluded}} de {{total}} excluidos",
+    "crypto_lots_help": "Desmarca los lotes no conocidos por Hacienda para dejarlos fuera de la estimación fiscal, las ganancias realizadas y las comisiones. Tu Cartera y Patrimonio no cambian.",
+    "crypto_lots_include_all": "Incluir todos",
+    "crypto_lots_exclude_all": "Excluir todos",
+    "crypto_lots_oversell": "Entre los lotes incluidos, las ventas superan a las compras previas — revisa si la compra o venta correspondiente debe tener el mismo ajuste."
   },
   "lendings": {
     "header_description": "Dinero que prestas a otras personas — solo seguimiento. No se cuenta en tu Patrimonio (una decisión deliberada) y no está vinculado a transacciones.",
@@ -2691,7 +2701,8 @@
         "traded_on": "Fecha de la operación, YYYY-MM-DD.",
         "grouping": "Varias operaciones de un activo = varias filas con la misma asset_class y symbol. Las ventas deben estar cubiertas por compras anteriores.",
         "dedup": "Las filas que coinciden con una operación existente en tipo, clase, símbolo, fecha, cantidad, precio unitario y divisa se omiten, así que reimportar una exportación es seguro.",
-        "note": "Nota opcional de la operación, hasta 500 caracteres. No forma parte del control de duplicados."
+        "note": "Nota opcional de la operación, hasta 500 caracteres. No forma parte del control de duplicados.",
+        "include_in_taxes": "Opcional (true o false, por defecto true). Pon false para excluir el lote de las estimaciones fiscales y ganancias realizadas."
       },
       "assets": {
         "intro": "Un activo por nombre, con cero o más filas de valor con fecha. Repite el nombre en cada fila de valor; deja value_date y value vacíos para importar un activo sin histórico.",

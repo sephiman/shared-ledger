@@ -44,9 +44,9 @@ class PortfolioImportService(
         "traded_on", "quantity", "unit_price", "cost_currency", "fee", "note",
     )
 
-    // Provider coordinates are an optional way to link a holding to its price source.
+    // Provider coordinates and tax inclusion are optional columns.
     // Older files (and hand-written ones) may omit them; export always writes them.
-    private val optionalHeaders = listOf("provider", "provider_symbol")
+    private val optionalHeaders = listOf("provider", "provider_symbol", "include_in_taxes")
 
     // Not read-only: previewing a new foreign currency may fetch FX history on demand.
     @Transactional
@@ -96,6 +96,7 @@ class PortfolioImportService(
                     currency = row.costCurrency,
                     fee = row.fee,
                     note = row.note,
+                    includeInTaxes = row.includeInTaxes,
                 ),
                 importer,
                 // Imports write in bulk and must stay silent, like every other importer.
@@ -268,13 +269,23 @@ class PortfolioImportService(
                 rowErrors += RowError(rowNo, "IMPORT_DESCRIPTION_TOO_LONG", "note", null)
             }
 
+            val includeInTaxesRaw = raw["include_in_taxes"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val includeInTaxes = when (includeInTaxesRaw) {
+                null, "true", "1", "yes" -> true
+                "false", "0", "no" -> false
+                else -> {
+                    rowErrors += RowError(rowNo, "IMPORT_INCLUDE_IN_TAXES_INVALID", "include_in_taxes", raw["include_in_taxes"])
+                    true
+                }
+            }
+
             // The trade's FX rate freezes at import; the currency must be resolvable now.
             val lotCurrency = costCurrency ?: nativeCurrency ?: props.portfolio.baseCurrency
             var fxRate: BigDecimal? = null
             if (rowErrors.isEmpty()) {
                 fxRate = try {
                     holdingService.fxRateToBase(lotCurrency, tradedOn!!)
-                } catch (ex: AppException) {
+                } catch (_: AppException) {
                     rowErrors += RowError(rowNo, "LOT_FX_RATE_UNAVAILABLE", "cost_currency", lotCurrency)
                     null
                 }
@@ -297,6 +308,7 @@ class PortfolioImportService(
                     costCurrency = lotCurrency,
                     fee = fee,
                     note = note,
+                    includeInTaxes = includeInTaxes,
                     fxRate = fxRate ?: BigDecimal.ONE,
                 )
                 validRows += row
@@ -408,6 +420,7 @@ class PortfolioImportService(
         // Not part of the dedupe identity: re-importing an export with edited notes
         // still skips the matching trades rather than duplicating them.
         val note: String?,
+        val includeInTaxes: Boolean,
         val fxRate: BigDecimal,
     ) {
         fun dedupKey(): String =

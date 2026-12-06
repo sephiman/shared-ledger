@@ -101,13 +101,18 @@ export interface FeeRow {
 }
 
 /** Fees paid on every trade (buys and sales) of [year], per holding, highest first, in base currency. */
-export function feesForYear(rows: HoldingSummary[], year: number): { rows: FeeRow[]; volume: number; fees: number } {
+export function feesForYear(
+  rows: HoldingSummary[],
+  year: number,
+  onlyTaxIncluded = false,
+): { rows: FeeRow[]; volume: number; fees: number } {
   const out: FeeRow[] = [];
   for (const row of rows) {
     let trades = 0;
     let volume = 0;
     let fees = 0;
     for (const lot of row.holding.lots) {
+      if (onlyTaxIncluded && !lot.includeInTaxes) continue;
       if (Number(lot.tradedOn.slice(0, 4)) !== year) continue;
       const fx = Number(lot.fxRateToBase);
       trades += 1;
@@ -125,8 +130,13 @@ export function feesForYear(rows: HoldingSummary[], year: number): { rows: FeeRo
 }
 
 /** Calendar years with at least one trade, newest first. */
-export function tradeYears(rows: HoldingSummary[]): number[] {
+export function tradeYears(rows: HoldingSummary[], onlyTaxIncluded = false): number[] {
   const years = new Set<number>();
-  for (const row of rows) for (const lot of row.holding.lots) years.add(Number(lot.tradedOn.slice(0, 4)));
+  for (const row of rows) {
+    for (const lot of row.holding.lots) {
+      if (onlyTaxIncluded && !lot.includeInTaxes) continue;
+      years.add(Number(lot.tradedOn.slice(0, 4)));
+    }
+  }
   return [...years].sort((a, b) => b - a);
 }

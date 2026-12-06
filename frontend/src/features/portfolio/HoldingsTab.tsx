@@ -1018,6 +1018,11 @@ function LotsEditor({ holding, currency, locale }: { holding: Holding; currency:
                       </span>
                     )}
                     {lot.note && ` · ${lot.note}`}
+                    {holding.assetClass === "crypto" && !lot.includeInTaxes && (
+                      <span className="ml-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                        {t("portfolio.excluded_from_taxes")}
+                      </span>
+                    )}
                   </span>
                   <span className="flex flex-col items-end gap-0.5">
                     <span className="flex items-center gap-1">
@@ -1102,6 +1107,7 @@ function LotForm({
   const [lotCurrency, setLotCurrency] = useState(editing?.currency ?? holding.nativeCurrency);
   const [fee, setFee] = useState(editing?.fee ? trimZeroTail(editing.fee) : "");
   const [note, setNote] = useState(editing?.note ?? "");
+  const [includeInTaxes, setIncludeInTaxes] = useState(editing?.includeInTaxes ?? true);
   const [error, setError] = useState<string | null>(null);
 
   const { quantity, unitPrice, totalPrice } = measures;
@@ -1128,6 +1134,7 @@ function LotForm({
       currency: lotCurrency || null,
       fee: fee || null,
       note: note || null,
+      includeInTaxes,
     };
     try {
       if (editing) await updateLot.mutateAsync({ holdingId: holding.id, lotId: editing.id, input });
@@ -1218,6 +1225,16 @@ function LotForm({
           <Input id={`${idPrefix}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
       </div>
+      {holding.assetClass === "crypto" && (
+        <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+          <input
+            type="checkbox"
+            checked={includeInTaxes}
+            onChange={(e) => setIncludeInTaxes(e.target.checked)}
+          />
+          {t("portfolio.include_in_taxes")}
+        </label>
+      )}
       {converting && (
         <p className="text-xs text-amber-700 dark:text-amber-300">
           {t(type === "SELL" ? "portfolio.converting_to_sell" : "portfolio.converting_to_buy")}

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useSaveTaxSettings, useTaxOverview, type EsTax, type NlTax, type TaxCountry, type TaxOverview, type TaxSettingsInput } from "@/api/taxes";
-import { useRealizedGains, usePortfolioSummary } from "@/api/portfolio";
+import { useRealizedGains, usePortfolioSummary, useSetLotTaxInclusion, type HoldingSummary, type Lot } from "@/api/portfolio";
 import { useLiabilities, useUpsertLiability } from "@/api/networth";
 import { useQueryClient } from "@tanstack/react-query";
-import { Badge, Card, CardBody, CardHeader, Chip, Input, Label, Select } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, Chip, Input, Label, Select } from "@/components/ui/primitives";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { Ticker } from "@/components/ui/Ticker";
 import { formatDate } from "@/lib/dates";
-import { formatMoney, formatPercent } from "@/lib/money";
+import { formatMoney, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
 import { RealizedGainsSection } from "../portfolio/RealizedGainsSection";
 import { tradeYears } from "../portfolio/performanceStats";
 
@@ -30,24 +31,26 @@ export function TaxesTab() {
   const { data: gains } = useRealizedGains(household.householdId, null);
   const { data: summary } = usePortfolioSummary(household.householdId);
   const shownYear = year ?? data?.year ?? null;
-  // Tax years plus any year with trades, so gains and fees of older years stay reachable.
+  // Tax years plus any year with tax-included trades, so gains and fees of older years stay reachable.
+  const holdings = useMemo(() => summary?.holdings ?? [], [summary]);
   const years = useMemo(
     () =>
-      [...new Set([...(data?.years ?? []), ...(gains?.years ?? []), ...tradeYears(summary?.holdings ?? [])])].sort(
+      [...new Set([...(data?.years ?? []), ...(gains?.years ?? []), ...tradeYears(holdings, true)])].sort(
         (a, b) => b - a,
       ),
-    [data, gains, summary],
+    [data, gains, holdings],
   );
   const hasTaxes = shownYear != null && (data?.years ?? []).includes(shownYear);
   return (
     <div className="space-y-4">
       {hasTaxes && data && data.year === shownYear ? (
-        <TaxCard data={data} years={years} onYear={setYear} />
+        <TaxCard data={data} holdings={holdings} years={years} onYear={setYear} />
       ) : (
         <Card>
-          <CardBody>
+          <CardBody className="space-y-4">
             <YearSelect years={years} value={shownYear} onChange={setYear} />
             {shownYear != null && data && !hasTaxes && <NoParams year={shownYear} />}
+            <CryptoLotsBox holdings={holdings} />
           </CardBody>
         </Card>
       )}
@@ -75,7 +78,17 @@ function YearSelect({ years, value, onChange }: { years: number[]; value: number
   );
 }
 
-function TaxCard({ data, years, onYear }: { data: TaxOverview; years: number[]; onYear: (y: number) => void }) {
+function TaxCard({
+  data,
+  holdings,
+  years,
+  onYear,
+}: {
+  data: TaxOverview;
+  holdings: HoldingSummary[];
+  years: number[];
+  onYear: (y: number) => void;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const household = useActiveHousehold();
@@ -200,6 +213,7 @@ function TaxCard({ data, years, onYear }: { data: TaxOverview; years: number[]; 
             </div>
             {country === "NL" && data.nl && <NlDetail nl={data.nl} money={money} />}
             {country === "ES" && data.es && <EsDetail es={data.es} money={money} />}
+            <CryptoLotsBox holdings={holdings} />
             <p className="text-xs text-gray-500 dark:text-gray-400">{t(country === "NL" ? "taxes.nl_disclaimer" : "taxes.es_disclaimer")}</p>
           </>
         )}
@@ -483,14 +497,150 @@ function DebtsBox({ wealth, money, country }: { wealth: NlTax["wealth"]; money: 
   );
 }
 
+/** Per-lot toggle for crypto holdings so lots not reported to the tax office can be hidden from every
+ *  tax calculation (wealth, actual return, realized gains, carried losses, fees) without affecting Net Worth. */
+function CryptoLotsBox({ holdings }: { holdings: HoldingSummary[] }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const household = useActiveHousehold();
+  const setTaxInclusion = useSetLotTaxInclusion(household.householdId);
+  const [busyHoldingId, setBusyHoldingId] = useState<string | null>(null);
+
+  const cryptoHoldings = useMemo(
+    () => holdings.filter((h) => h.holding.assetClass === "crypto" && h.holding.lots.length > 0),
+    [holdings],
+  );
+  if (cryptoHoldings.length === 0) return null;
+
+  const totalLots = cryptoHoldings.reduce((acc, h) => acc + h.holding.lots.length, 0);
+  const excludedLots = cryptoHoldings.reduce(
+    (acc, h) => acc + h.holding.lots.filter((l) => !l.includeInTaxes).length,
+    0,
+  );
+  const money = (v: string | number) => formatMoney(v, household.currency, lang);
+
+  const toggleAllForHolding = async (holdingId: string, lots: Lot[], includeInTaxes: boolean) => {
+    const toChange = lots.filter((l) => l.includeInTaxes !== includeInTaxes);
+    if (toChange.length === 0) return;
+    setBusyHoldingId(holdingId);
+    try {
+      await Promise.all(
+        toChange.map((l) => setTaxInclusion.mutateAsync({ holdingId, lotId: l.id, includeInTaxes })),
+      );
+    } finally {
+      setBusyHoldingId(null);
+    }
+  };
+
+  return (
+    <details className="rounded-md border border-border p-3">
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-medium">
+        <span>{t("taxes.crypto_lots_title")}</span>
+        <Badge tone={excludedLots > 0 ? "amber" : "neutral"}>
+          {excludedLots > 0
+            ? t("taxes.crypto_lots_excluded_count", { excluded: excludedLots, total: totalLots })
+            : t("taxes.crypto_lots_all_included")}
+        </Badge>
+      </summary>
+      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{t("taxes.crypto_lots_help")}</p>
+      <div className="mt-3 space-y-3">
+        {cryptoHoldings.map(({ holding }) => {
+          const allIncluded = holding.lots.every((l) => l.includeInTaxes);
+          const oversold = hasTaxOversell(holding.lots);
+          const busy = busyHoldingId === holding.id || setTaxInclusion.isPending;
+          const sortedLots = [...holding.lots].sort((a, b) => b.tradedOn.localeCompare(a.tradedOn));
+          return (
+            <div key={holding.id} className="rounded border border-border p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium">
+                  <Ticker>{holding.symbol}</Ticker>
+                  {holding.label && (
+                    <span className="ml-1.5 font-normal text-gray-500 dark:text-gray-400">{holding.label}</span>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  className="px-2 py-0.5 text-xs"
+                  disabled={busy}
+                  onClick={() => void toggleAllForHolding(holding.id, holding.lots, !allIncluded)}
+                >
+                  {allIncluded ? t("taxes.crypto_lots_exclude_all") : t("taxes.crypto_lots_include_all")}
+                </Button>
+              </div>
+              {oversold && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{t("taxes.crypto_lots_oversell")}</p>
+              )}
+              <div className="mt-1.5 divide-y divide-border">
+                {sortedLots.map((lot) => (
+                  <label
+                    key={lot.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs ${
+                      lot.includeInTaxes ? "" : "text-gray-400 dark:text-gray-500"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={lot.includeInTaxes}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setTaxInclusion.mutate({
+                            holdingId: holding.id,
+                            lotId: lot.id,
+                            includeInTaxes: e.target.checked,
+                          })
+                        }
+                      />
+                      <span
+                        className={
+                          lot.type === "BUY"
+                            ? "rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-700 dark:bg-sky-900/40 dark:text-sky-300"
+                            : "rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                        }
+                      >
+                        {t(`portfolio.lot_type.${lot.type}`)}
+                      </span>
+                      <span>
+                        {formatDate(lot.tradedOn, lang)} · {formatQuantity(lot.quantity, lang)} ×{" "}
+                        {formatPrice(lot.unitPrice, lot.currency, lang)}
+                        {lot.note && ` · ${lot.note}`}
+                      </span>
+                    </span>
+                    <span className="font-mono tabular-nums">{money(lot.amountBase)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+/** True when replaying only tax-included lots hits a sale larger than the tax-included buys before it. */
+function hasTaxOversell(lots: Lot[]): boolean {
+  const included = lots
+    .filter((l) => l.includeInTaxes)
+    .sort((a, b) => a.tradedOn.localeCompare(b.tradedOn) || (a.type === b.type ? 0 : a.type === "BUY" ? -1 : 1));
+  let qty = 0;
+  for (const l of included) {
+    qty += l.type === "BUY" ? Number(l.quantity) : -Number(l.quantity);
+    if (qty < -1e-9) return true;
+  }
+  return false;
+}
+
 /** What the estimate read from the ledger, and which items each country leaves out. */
 function WealthUsed({ wealth, money, country }: { wealth: NlTax["wealth"]; money: (v: string | number) => string; country: TaxCountry }) {
   const { t, i18n } = useTranslation();
   const excluded = (key: string) =>
-    country === "NL" ? ["property", "mortgage", "vehicles", "pension"].includes(key) : key === "pension";
+    key === "excludedInvestments" ||
+    (country === "NL" ? ["property", "mortgage", "vehicles", "pension"].includes(key) : key === "pension");
   const items = [
     ["cash", wealth.cash],
     ["investments", wealth.investments],
+    ["excludedInvestments", wealth.excludedInvestments],
     ["lent", wealth.lent],
     ["property", wealth.property],
     ["vehicles", wealth.vehicles],

@@ -51,14 +51,16 @@ class PortfolioController(
     fun realizedGains(
         @PathVariable householdId: UUID,
         @RequestParam(required = false) year: Int?,
-    ): RealizedGainsDto = realizedGains.forYear(householdId, year)
+        @RequestParam(defaultValue = "true") onlyTaxIncluded: Boolean,
+    ): RealizedGainsDto = realizedGains.forYear(householdId, year, onlyTaxIncluded)
 
     @GetMapping("/realized-gains.csv")
     fun realizedGainsCsv(
         @PathVariable householdId: UUID,
         @RequestParam(required = false) year: Int?,
+        @RequestParam(defaultValue = "true") onlyTaxIncluded: Boolean,
     ): ResponseEntity<String> {
-        val csv = realizedGains.csv(householdId, year)
+        val csv = realizedGains.csv(householdId, year, onlyTaxIncluded)
         val suffix = year?.let { "realized-gains-$it" } ?: "realized-gains"
         return Csv.download(households.getOrThrow(householdId).name, suffix, csv)
     }
@@ -193,6 +195,14 @@ class PortfolioController(
         @PathVariable lotId: UUID,
         @Valid @RequestBody body: LotRequest,
     ): LotDto = service.updateLot(householdId, id, lotId, body, currentUser.requireUser())
+
+    @PatchMapping("/holdings/{id}/lots/{lotId}/tax-inclusion")
+    fun setLotTaxInclusion(
+        @PathVariable householdId: UUID,
+        @PathVariable id: UUID,
+        @PathVariable lotId: UUID,
+        @Valid @RequestBody body: LotTaxInclusionRequest,
+    ): LotDto = service.setLotTaxInclusion(householdId, id, lotId, body.includeInTaxes, currentUser.requireUser())
 
     @DeleteMapping("/holdings/{id}/lots/{lotId}")
     fun deleteLot(

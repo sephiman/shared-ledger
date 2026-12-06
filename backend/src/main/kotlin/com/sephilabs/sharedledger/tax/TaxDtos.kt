@@ -33,6 +33,7 @@ data class TaxWealthDto(
     val date: LocalDate,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val cash: BigDecimal,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val investments: BigDecimal,
+    @JsonFormat(shape = JsonFormat.Shape.STRING) val excludedInvestments: BigDecimal = BigDecimal.ZERO,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val lent: BigDecimal,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val property: BigDecimal,
     @JsonFormat(shape = JsonFormat.Shape.STRING) val vehicles: BigDecimal,
@@ -51,7 +52,7 @@ data class TaxDebtDto(
 )
 
 fun TaxWealth.toDto() = TaxWealthDto(
-    date, cash, investments, lent, property, vehicles, otherAssets, pension, mortgage, otherDebts,
+    date, cash, investments, excludedInvestments, lent, property, vehicles, otherAssets, pension, mortgage, otherDebts,
     debts.map { TaxDebtDto(it.id, it.name, it.type, it.balance) },
 )
 

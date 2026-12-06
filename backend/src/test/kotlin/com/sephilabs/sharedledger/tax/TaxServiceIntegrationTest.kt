@@ -12,6 +12,10 @@ import com.sephilabs.sharedledger.networth.liability.LiabilityBalanceEntry
 import com.sephilabs.sharedledger.networth.liability.LiabilityBalanceEntryRepository
 import com.sephilabs.sharedledger.networth.liability.LiabilityRepository
 import com.sephilabs.sharedledger.networth.liability.LiabilityType
+import com.sephilabs.sharedledger.networth.snapshot.Snapshot
+import com.sephilabs.sharedledger.networth.snapshot.SnapshotAssetValue
+import com.sephilabs.sharedledger.networth.snapshot.SnapshotAssetValueId
+import com.sephilabs.sharedledger.networth.snapshot.SnapshotRepository
 import com.sephilabs.sharedledger.portfolio.HoldingAssetClass
 import com.sephilabs.sharedledger.portfolio.HoldingProvider
 import com.sephilabs.sharedledger.portfolio.HoldingRequest
@@ -36,6 +40,7 @@ class TaxServiceIntegrationTest @Autowired constructor(
     private val cash: CashAdjustmentRepository,
     private val liabilities: LiabilityRepository,
     private val liabilityBalances: LiabilityBalanceEntryRepository,
+    private val snapshots: SnapshotRepository,
     private val service: TaxService,
 ) : IntegrationTestBase() {
 
@@ -126,6 +131,82 @@ class TaxServiceIntegrationTest @Autowired constructor(
         assertThat(income.lossesLeft).isEqualByComparingTo("100")
     }
 
+    @Test
+    fun `lots excluded from taxes stay out of box 3 wealth, actual return, and spanish gains`() {
+        val (user, household) = seed()
+        cash.save(CashAdjustment(householdId = household.id, adjustmentDate = LocalDate.of(2024, 12, 31), amount = BigDecimal("50000"), createdByUserId = user.id, updatedByUserId = user.id))
+        val coin = "tax-split-${System.nanoTime()}"
+        val holding = crypto(household.id, user, coin)
+        // Hidden wallet: cheap 2023 buy + 2025 buy + 2025 sale — must not affect wealth, cash flows, or FIFO cost of reported lots.
+        lot(household.id, holding, user, LotType.BUY, LocalDate.of(2023, 1, 1), "2", "1000", includeInTaxes = false)
+        lot(household.id, holding, user, LotType.BUY, LocalDate.of(2025, 2, 1), "1", "22000", includeInTaxes = false)
+        lot(household.id, holding, user, LotType.SELL, LocalDate.of(2025, 7, 1), "0.5", "28000", includeInTaxes = false)
+        // Reported exchange: same BTC holding, 1 BTC bought at 10000, 0.5 sold at 26000 in 2025.
+        val reportedBuy = lot(household.id, holding, user, LotType.BUY, LocalDate.of(2024, 6, 1), "1", "10000", includeInTaxes = true)
+        lot(household.id, holding, user, LotType.SELL, LocalDate.of(2025, 6, 1), "0.5", "26000", includeInTaxes = true)
+        price(coin, LocalDate.of(2024, 12, 31), "20000")
+        price(coin, LocalDate.of(2025, 12, 31), "30000")
+
+        val overview = service.overview(household.id, 2025)
+        val nl = overview.nl!!
+        // On 1 Jan 2025: 1 reported BTC (20000) included, 2 hidden BTC (40000) excluded.
+        assertThat(nl.wealth.investments).isEqualByComparingTo("20000")
+        assertThat(nl.wealth.excludedInvestments).isEqualByComparingTo("40000")
+        // End value 0.5 × 30000 (15000) − start 20000 − net flows (−13000 sale) = +8000.
+        assertThat(nl.actual!!.portfolioReturn).isEqualByComparingTo("8000")
+
+        val es = overview.es!!
+        // FIFO among included lots only: 0.5 × (26000 − 10000) = 8000 (not 12500 from the excluded 2023 lot).
+        assertThat(es.income.gains).isEqualByComparingTo("8000")
+        // On 31 Dec 2025: 0.5 reported BTC (15000) included, 2.5 hidden BTC (75000) excluded.
+        assertThat(es.wealth.wealth.investments).isEqualByComparingTo("15000")
+        assertThat(es.wealth.wealth.excludedInvestments).isEqualByComparingTo("75000")
+
+        // Flipping the reported buy off excludes it immediately.
+        holdingService.setLotTaxInclusion(household.id, holding, reportedBuy.id, false, user)
+        val afterToggle = service.overview(household.id, 2025).nl!!
+        assertThat(afterToggle.wealth.investments).isEqualByComparingTo("0")
+        assertThat(afterToggle.wealth.excludedInvestments).isEqualByComparingTo("60000")
+    }
+
+    @Test
+    fun `excluding all crypto lots yields zero instead of falling back to an older snapshot`() {
+        val (user, household) = seed()
+        val snap = Snapshot(
+            householdId = household.id,
+            snapshotDate = LocalDate.of(2024, 12, 15),
+            createdByUserId = user.id,
+            updatedByUserId = user.id,
+        )
+        snap.assetValues.add(SnapshotAssetValue(SnapshotAssetValueId(snap.id, "crypto"), BigDecimal("18000.00")))
+        snapshots.save(snap)
+
+        val coin = "tax-hidden-all-${System.nanoTime()}"
+        val holding = crypto(household.id, user, coin)
+        lot(household.id, holding, user, LotType.BUY, LocalDate.of(2024, 6, 1), "1", "10000", includeInTaxes = false)
+        price(coin, LocalDate.of(2024, 12, 31), "20000")
+
+        val nl = service.overview(household.id, 2025).nl!!
+        assertThat(nl.wealth.investments).isEqualByComparingTo("0")
+        assertThat(nl.wealth.excludedInvestments).isEqualByComparingTo("20000")
+    }
+
+    @Test
+    fun `excluded crypto losses do not carry forward in spain`() {
+        val (user, household) = seed()
+        val coin = "tax-hidden-loss-${System.nanoTime()}"
+        val holding = crypto(household.id, user, coin)
+        lot(household.id, holding, user, LotType.BUY, LocalDate.of(2024, 2, 1), "1", "1000", includeInTaxes = false)
+        lot(household.id, holding, user, LotType.SELL, LocalDate.of(2024, 3, 1), "1", "400", includeInTaxes = false)
+        lot(household.id, holding, user, LotType.BUY, LocalDate.of(2025, 1, 1), "1", "1000", includeInTaxes = true)
+        lot(household.id, holding, user, LotType.SELL, LocalDate.of(2025, 3, 1), "1", "1500", includeInTaxes = true)
+        service.saveSettings(household.id, 2024, TaxSettingsRequest(country = TaxCountry.ES), user)
+
+        val income = service.overview(household.id, 2025).es!!.income
+        assertThat(income.lossesCarriedIn).isEqualByComparingTo("0")
+        assertThat(income.base).isEqualByComparingTo("500")
+    }
+
     /** Cash 50000 throughout; 1 BTC bought in 2024 worth 20000 on 1 Jan 2025; another bought at 25000 in March,
      *  half a coin sold at 26000 in June, 30000 a coin on 1 Jan 2026. */
     private fun portfolio(householdId: UUID, user: User) {
@@ -151,12 +232,26 @@ class TaxServiceIntegrationTest @Autowired constructor(
             user,
         ).id
 
-    private fun lot(householdId: UUID, holdingId: UUID, user: User, type: LotType, on: LocalDate, qty: String, price: String) =
-        holdingService.addLot(
-            householdId, holdingId,
-            LotRequest(type = type, tradedOn = on, quantity = BigDecimal(qty), unitPrice = BigDecimal(price)),
-            user,
-        )
+    private fun lot(
+        householdId: UUID,
+        holdingId: UUID,
+        user: User,
+        type: LotType,
+        on: LocalDate,
+        qty: String,
+        price: String,
+        includeInTaxes: Boolean = true,
+    ) = holdingService.addLot(
+        householdId, holdingId,
+        LotRequest(
+            type = type,
+            tradedOn = on,
+            quantity = BigDecimal(qty),
+            unitPrice = BigDecimal(price),
+            includeInTaxes = includeInTaxes,
+        ),
+        user,
+    )
 
     private fun price(coin: String, on: LocalDate, value: String) {
         prices.save(PricePoint(provider = "coingecko", providerSymbol = coin, currency = "EUR", price = BigDecimal(value), priceDate = on, asOf = Instant.now()))

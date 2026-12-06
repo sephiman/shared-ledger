@@ -4,7 +4,7 @@ import { averagePrice, bucketTrades, monthTicks, sideAmount } from "./tradeMarke
 
 function lot(id: string, type: Lot["type"], tradedOn: string, quantity: string, unitPrice: string, extra: Partial<Lot> = {}): Lot {
   return {
-    id, type, tradedOn, quantity, unitPrice, currency: "EUR", fee: null, fxRateToBase: "1", note: null,
+    id, type, tradedOn, quantity, unitPrice, currency: "EUR", fee: null, fxRateToBase: "1", note: null, includeInTaxes: true,
     amountBase: String(Number(quantity) * Number(unitPrice)),
     remainingQty: null, remainingCostBasis: null, realizedPnl: null, unrealizedPnl: null,
     ...extra,

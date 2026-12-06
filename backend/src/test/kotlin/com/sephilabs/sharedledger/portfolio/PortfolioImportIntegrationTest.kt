@@ -27,9 +27,9 @@ class PortfolioImportIntegrationTest @Autowired constructor(
     // Old-style header without provider columns: still accepted (backward compatible).
     private val header = "type;asset_class;symbol;label;native_currency;isin;traded_on;quantity;unit_price;cost_currency;fee;note"
 
-    // What export writes today: provider coordinates included for round-trip fidelity.
+    // What export writes today: provider coordinates and tax inclusion included for round-trip fidelity.
     private val exportHeader =
-        "type;asset_class;symbol;label;native_currency;isin;provider;provider_symbol;traded_on;quantity;unit_price;cost_currency;fee;note"
+        "type;asset_class;symbol;label;native_currency;isin;provider;provider_symbol;traded_on;quantity;unit_price;cost_currency;fee;note;include_in_taxes"
 
     @Test
     fun `preview validates rows and reports errors without writing`() {
@@ -116,7 +116,7 @@ class PortfolioImportIntegrationTest @Autowired constructor(
         val (user, household) = seed()
         val csv = """
             $exportHeader
-            BUY;crypto;BTC;Bitcoin;EUR;;coingecko;bitcoin;2026-01-10;0,5;50000;EUR;10;
+            BUY;crypto;BTC;Bitcoin;EUR;;coingecko;bitcoin;2026-01-10;0,5;50000;EUR;10;;false
         """.trimIndent()
 
         importService.execute(household.id, stream(csv), user)
@@ -125,10 +125,12 @@ class PortfolioImportIntegrationTest @Autowired constructor(
         assertThat(holding.linked).isTrue()
         assertThat(holding.provider).isEqualTo(HoldingProvider.coingecko)
         assertThat(holding.providerSymbol).isEqualTo("bitcoin")
+        assertThat(holding.lots.single().includeInTaxes).isFalse()
 
-        // Export carries the link back out, and re-importing it skips the lot (no dupes).
+        // Export carries the link and tax flag back out, and re-importing it skips the lot (no dupes).
         val exported = holdingService.exportCsv(household.id)
         assertThat(exported).contains("coingecko;bitcoin")
+        assertThat(exported).contains(";false")
         val round = importService.execute(household.id, stream(exported), user)
         assertThat(round.inserted).isZero()
         assertThat(round.skipped).isEqualTo(1)
@@ -139,8 +141,8 @@ class PortfolioImportIntegrationTest @Autowired constructor(
         val (_, household) = seed()
         val csv = """
             $exportHeader
-            BUY;crypto;BTC;Bitcoin;EUR;;notaprovider;bitcoin;2026-01-10;1;50000;EUR;;
-            BUY;crypto;ETH;;EUR;;coingecko;;2026-01-11;1;3000;EUR;;
+            BUY;crypto;BTC;Bitcoin;EUR;;notaprovider;bitcoin;2026-01-10;1;50000;EUR;;;true
+            BUY;crypto;ETH;;EUR;;coingecko;;2026-01-11;1;3000;EUR;;;true
         """.trimIndent()
 
         val preview = importService.preview(household.id, stream(csv))

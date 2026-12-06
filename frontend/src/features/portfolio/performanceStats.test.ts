@@ -30,7 +30,7 @@ describe("drawdowns", () => {
 
 function lot(type: Lot["type"], tradedOn: string, quantity: string, unitPrice: string, extra: Partial<Lot> = {}): Lot {
   return {
-    id: `${type}-${tradedOn}`, type, tradedOn, quantity, unitPrice, currency: "EUR", fee: null, fxRateToBase: "1", note: null,
+    id: `${type}-${tradedOn}`, type, tradedOn, quantity, unitPrice, currency: "EUR", fee: null, fxRateToBase: "1", note: null, includeInTaxes: true,
     amountBase: String(Number(quantity) * Number(unitPrice)),
     remainingQty: null, remainingCostBasis: null, realizedPnl: null, unrealizedPnl: null,
     ...extra,
@@ -67,5 +67,19 @@ describe("feesForYear / tradeYears", () => {
     expect(fees.fees).toBeCloseTo(4);
     expect(fees.volume).toBeCloseTo(150);
     expect(tradeYears(rows)).toEqual([2026, 2025]);
+  });
+
+  it("drops lots excluded from taxes when onlyTaxIncluded is true", () => {
+    const rows = [
+      row("BTC", "crypto", [
+        lot("BUY", "2026-01-05", "1", "100", { fee: "2", includeInTaxes: false }),
+        lot("SELL", "2024-03-10", "1", "150", { fee: "9", includeInTaxes: false }),
+      ]),
+      row("VWCE", "etf", [lot("BUY", "2026-02-01", "2", "50", { fee: "1", includeInTaxes: true })]),
+    ];
+    const fees = feesForYear(rows, 2026, true);
+    expect(fees.rows.map((r) => r.symbol)).toEqual(["VWCE"]);
+    expect(fees.fees).toBeCloseTo(1);
+    expect(tradeYears(rows, true)).toEqual([2026]);
   });
 });

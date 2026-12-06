@@ -11,7 +11,7 @@ const LIABILITY_HEADER = "name;type;active;counts_toward_net_worth;amortizable;c
 const AMORT_HEADER = "liability_name;part_label;record_type;date;method;principal;annual_rate;term_months;instalment;amount;mode;interest;resulting_balance;start_mode;anchor_date;anchor_balance";
 
 const TX_HEADER = "date;direction;category_code;amount;description;created_at;updated_at;is_refund;refund_of_key";
-const PORTFOLIO_HEADER = "type;asset_class;symbol;label;native_currency;isin;provider;provider_symbol;traded_on;quantity;unit_price;cost_currency;fee;note";
+const PORTFOLIO_HEADER = "type;asset_class;symbol;label;native_currency;isin;provider;provider_symbol;traded_on;quantity;unit_price;cost_currency;fee;note;include_in_taxes";
 const SNAP_HEADER = "date;note;kind;key;value";
 const MOV_HEADER = "date;type;asset_class_code;liability_name;amount;description;created_at";
 const REC_HEADER = "direction;category_code;amount;description;cadence;day_of_week;day_of_month;month_of_year;day_of_month_yearly;start_date;end_date;active";
@@ -426,12 +426,12 @@ function PortfolioFormat() {
   const { t } = useTranslation();
   const example = [
     PORTFOLIO_HEADER,
-    "BUY;crypto;BTC;Bitcoin;EUR;;coingecko;bitcoin;2025-11-15;0,05;62000,00;EUR;5,00;DCA",
-    "BUY;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-01-10;120;9,87;EUR;1,50;",
-    "BUY;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-02-10;80;10,12;EUR;1,50;",
-    "SELL;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-05-10;50;11,05;EUR;1,50;Rebalancing",
-    "BUY;stock;AAPL;Apple;USD;US0378331005;;;2026-03-05;10;180,00;USD;;",
-    "BUY;fund;MSCIW;World index fund;EUR;;;;2026-01-31;15,5;95,20;EUR;;",
+    "BUY;crypto;BTC;Bitcoin;EUR;;coingecko;bitcoin;2025-11-15;0,05;62000,00;EUR;5,00;DCA;true",
+    "BUY;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-01-10;120;9,87;EUR;1,50;;true",
+    "BUY;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-02-10;80;10,12;EUR;1,50;;true",
+    "SELL;etf;WEBN;Amundi Prime All Country;EUR;IE0009OA6R05;yahoo;WEBN.DE;2026-05-10;50;11,05;EUR;1,50;Rebalancing;true",
+    "BUY;stock;AAPL;Apple;USD;US0378331005;;;2026-03-05;10;180,00;USD;;;true",
+    "BUY;fund;MSCIW;World index fund;EUR;;;;2026-01-31;15,5;95,20;EUR;;;true",
   ].join("\n");
   return (
     <>
@@ -456,6 +456,7 @@ function PortfolioFormat() {
             { name: "cost_currency", req: false, desc: t("import.format.portfolio.cost_currency") },
             { name: "fee", req: false, desc: t("import.format.portfolio.fee") },
             { name: "note", req: false, desc: t("import.format.portfolio.note") },
+            { name: "include_in_taxes", req: false, desc: t("import.format.portfolio.include_in_taxes") },
           ]}
         />
       </Section>

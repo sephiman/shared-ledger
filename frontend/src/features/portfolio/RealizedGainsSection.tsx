@@ -22,7 +22,7 @@ export function RealizedGainsSection({ year }: { year: number }) {
   const { data } = useRealizedGains(household.householdId, year);
   const { data: summary } = usePortfolioSummary(household.householdId);
   const holdingRows = useMemo(() => summary?.holdings ?? [], [summary]);
-  const fees = useMemo(() => feesForYear(holdingRows, year), [holdingRows, year]);
+  const fees = useMemo(() => feesForYear(holdingRows, year, true), [holdingRows, year]);
 
   const money = (v: string | number) => formatMoney(v, household.currency, lang);
   const signedMoney = (v: string) => `${Number(v) > 0 ? "+" : ""}${money(v)}`;

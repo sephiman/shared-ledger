@@ -62,10 +62,11 @@ class RealizedGainsService(
     private val props: AppProperties,
 ) {
 
-    /** Sales of [year] (defaults to the latest year with sales), every holding included — closed and inactive too. */
+    /** Sales of [year] (defaults to the latest year with sales), every holding included — closed and inactive too.
+     *  When [onlyTaxIncluded] is true, lots marked excluded from taxes are dropped before FIFO replay. */
     @Transactional(readOnly = true)
-    fun forYear(householdId: UUID, year: Int?): RealizedGainsDto {
-        val all = allSales(householdId)
+    fun forYear(householdId: UUID, year: Int?, onlyTaxIncluded: Boolean = true): RealizedGainsDto {
+        val all = allSales(householdId, onlyTaxIncluded)
         val years = all.map { it.tradedOn.year }.distinct().sortedDescending()
         val selected = year ?: years.firstOrNull()
         val rows = all.filter { it.tradedOn.year == selected }
@@ -85,8 +86,8 @@ class RealizedGainsService(
     }
 
     @Transactional(readOnly = true)
-    fun csv(householdId: UUID, year: Int?): String {
-        val dto = forYear(householdId, year)
+    fun csv(householdId: UUID, year: Int?, onlyTaxIncluded: Boolean = true): String {
+        val dto = forYear(householdId, year, onlyTaxIncluded)
         val sb = StringBuilder()
         sb.append(
             Csv.row(
@@ -107,12 +108,13 @@ class RealizedGainsService(
         return sb.toString()
     }
 
-    private fun allSales(householdId: UUID): List<RealizedGainRowDto> {
+    private fun allSales(householdId: UUID, onlyTaxIncluded: Boolean): List<RealizedGainRowDto> {
         val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)
         if (all.isEmpty()) return emptyList()
         val lotsByHolding = lots.findAllByHoldingIdIn(all.map { it.id }).groupBy { it.holdingId }
         return all.flatMap { holding ->
             val holdingLots = lotsByHolding[holding.id].orEmpty()
+                .let { list -> if (onlyTaxIncluded) list.filter { it.includeInTaxes } else list }
             // FIFO needs the whole ledger: a sale's cost comes from buys of any earlier year.
             val breakdown = PortfolioValuationCalculator.breakdownByLot(holdingLots.map { it.toEntry() }, props.portfolio.costMethod)
             holdingLots.filter { it.type == LotType.SELL }.map { lot ->

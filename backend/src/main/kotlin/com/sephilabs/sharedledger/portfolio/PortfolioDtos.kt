@@ -49,6 +49,11 @@ data class LotRequest(
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     val fee: BigDecimal? = null,
     val note: String? = null,
+    val includeInTaxes: Boolean = true,
+)
+
+data class LotTaxInclusionRequest(
+    val includeInTaxes: Boolean,
 )
 
 data class LotDto(
@@ -65,6 +70,7 @@ data class LotDto(
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     val fxRateToBase: BigDecimal,
     val note: String?,
+    val includeInTaxes: Boolean = true,
     // Cost for a BUY, proceeds for a SELL, in base currency.
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     val amountBase: BigDecimal,

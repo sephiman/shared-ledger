@@ -53,6 +53,7 @@ export interface CreatePriceAlertInput {
   expiryPreset: AlertExpiryPreset;
   customExpiryDate?: string | null;
   note?: string | null;
+  includeInTaxes?: boolean;
 }
 
 export interface UpdatePriceAlertInput {
@@ -61,6 +62,7 @@ export interface UpdatePriceAlertInput {
   expiryPreset: AlertExpiryPreset;
   customExpiryDate?: string | null;
   note?: string | null;
+  includeInTaxes?: boolean;
 }
 
 export type LotType = "BUY" | "SELL";
@@ -75,6 +77,7 @@ export interface Lot {
   fee: string | null;
   fxRateToBase: string;
   note: string | null;
+  includeInTaxes: boolean;
   // Cost for a BUY, proceeds for a SELL, in base currency.
   amountBase: string;
   // Per-lot FIFO breakdown in base currency (holding-level view only).
@@ -135,6 +138,7 @@ export interface LotInput {
   currency?: string | null;
   fee?: string | null;
   note?: string | null;
+  includeInTaxes?: boolean;
 }
 
 export interface LinkInput {
@@ -289,6 +293,7 @@ export interface BenchmarkSeriesResponse {
 
 function invalidatePortfolio(qc: ReturnType<typeof useQueryClient>, householdId: string) {
   void qc.invalidateQueries({ queryKey: ["portfolio", householdId] });
+  void qc.invalidateQueries({ queryKey: ["taxes", householdId] });
 }
 
 export function usePortfolioSummary(householdId: string) {
@@ -558,6 +563,29 @@ export function useUpdateLot(householdId: string) {
         )
       ).data,
     onSuccess: () => invalidatePortfolio(qc, householdId),
+  });
+}
+
+export function useSetLotTaxInclusion(householdId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      holdingId,
+      lotId,
+      includeInTaxes,
+    }: {
+      holdingId: string;
+      lotId: string;
+      includeInTaxes: boolean;
+    }) =>
+      (
+        await apiClient.patch<Lot>(
+          `/households/${householdId}/portfolio/holdings/${holdingId}/lots/${lotId}/tax-inclusion`,
+          { includeInTaxes },
+        )
+      ).data,
+    onSuccess: () => invalidatePortfolio(qc, householdId),
+    meta: { silentSuccess: true },
   });
 }
 

@@ -65,6 +65,28 @@ class RealizedGainsIntegrationTest @Autowired constructor(
         assertThat(dto.rows).isEmpty()
     }
 
+    @Test
+    fun `excluded lots are dropped before FIFO replay when filtering for taxes`() {
+        val (user, household) = seed()
+        val coin = holdingService.create(household.id, HoldingRequest(assetClass = HoldingAssetClass.crypto, symbol = "BTC"), user).id
+        // Unreported earlier cheap buy + unreported sale.
+        lot(household.id, coin, user, LotType.BUY, LocalDate.of(2024, 1, 1), "1", "1000", includeInTaxes = false)
+        lot(household.id, coin, user, LotType.SELL, LocalDate.of(2026, 2, 1), "0.5", "5000", includeInTaxes = false)
+        // Reported buy + reported sale.
+        lot(household.id, coin, user, LotType.BUY, LocalDate.of(2025, 1, 1), "1", "3000", includeInTaxes = true)
+        lot(household.id, coin, user, LotType.SELL, LocalDate.of(2026, 4, 1), "0.5", "4000", includeInTaxes = true)
+
+        val taxView = service.forYear(household.id, 2026)
+        assertThat(taxView.rows).hasSize(1)
+        assertThat(taxView.proceeds).isEqualByComparingTo("2000")
+        // Cost basis comes from the reported 3000 buy (1500), not the excluded 1000 buy (500).
+        assertThat(taxView.costBasis).isEqualByComparingTo("1500")
+        assertThat(taxView.net).isEqualByComparingTo("500")
+
+        val allView = service.forYear(household.id, 2026, onlyTaxIncluded = false)
+        assertThat(allView.rows).hasSize(2)
+    }
+
     private fun fund(householdId: UUID, user: User, symbol: String): UUID =
         holdingService.create(householdId, HoldingRequest(assetClass = HoldingAssetClass.fund, symbol = symbol), user).id
 
@@ -77,9 +99,17 @@ class RealizedGainsIntegrationTest @Autowired constructor(
         quantity: String,
         unitPrice: String,
         fee: String? = null,
+        includeInTaxes: Boolean = true,
     ) = holdingService.addLot(
         householdId, holdingId,
-        LotRequest(type = type, tradedOn = on, quantity = BigDecimal(quantity), unitPrice = BigDecimal(unitPrice), fee = fee?.let(::BigDecimal)),
+        LotRequest(
+            type = type,
+            tradedOn = on,
+            quantity = BigDecimal(quantity),
+            unitPrice = BigDecimal(unitPrice),
+            fee = fee?.let(::BigDecimal),
+            includeInTaxes = includeInTaxes,
+        ),
         user,
     )
 

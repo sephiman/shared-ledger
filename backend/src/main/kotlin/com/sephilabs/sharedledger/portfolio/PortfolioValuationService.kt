@@ -157,20 +157,22 @@ class PortfolioValuationService(
     }
 
     /** Values the portfolio at an arbitrary date: the ledger is replayed up to it (net quantity is
-     *  date-dependent) and priced with the last price and FX rate <= that date. Used for snapshot prefill. */
+     *  date-dependent) and priced with the last price and FX rate <= that date. Used for snapshot prefill.
+     *  When [onlyTaxIncluded] is true, lots marked excluded from taxes are ignored before replaying. */
     @Transactional(readOnly = true)
-    fun valuationAt(householdId: UUID, date: LocalDate): PortfolioValuationDto {
+    fun valuationAt(householdId: UUID, date: LocalDate, onlyTaxIncluded: Boolean = false): PortfolioValuationDto {
         val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId).filter { it.active }
         val lotsByHolding = lotsByHolding(all)
 
         val rows = all.mapNotNull { holding ->
             val entries = (lotsByHolding[holding.id] ?: emptyList())
+                .filter { !onlyTaxIncluded || it.includeInTaxes }
                 .map { it.toEntry() }
                 .filter { !it.tradedOn.isAfter(date) }
             if (entries.isEmpty()) return@mapNotNull null
             val netQty = PortfolioValuationCalculator.replay(entries, costMethod, upTo = date).netQuantity
-            // Positions fully closed by this date hold nothing worth freezing.
-            if (netQty.signum() == 0) return@mapNotNull null
+            // Positions fully closed by this date (or oversold under a partial tax filter) hold nothing worth freezing.
+            if (netQty.signum() <= 0) return@mapNotNull null
             val price = priceFor(holding, date)
             val value =
                 if (price == null) BigDecimal.ZERO.setScale(Money.SCALE)
@@ -263,12 +265,14 @@ class PortfolioValuationService(
         assetClass: HoldingAssetClass? = null,
         holdingId: UUID? = null,
         includeFees: Boolean = true,
+        onlyTaxIncluded: Boolean = false,
     ): List<Pair<LocalDate, BigDecimal>> {
         val all = holdings.findAllByHouseholdIdOrderBySymbolAsc(householdId)
             .filter { it.active }
             .filter { assetClass == null || it.assetClass == assetClass }
             .filter { holdingId == null || it.id == holdingId }
         return lotsByHolding(all).values.flatten()
+            .filter { !onlyTaxIncluded || it.includeInTaxes }
             .map { it.tradedOn to cashFlowBase(it.toEntry(), includeFees) }
             .sortedBy { it.first }
     }

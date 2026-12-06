@@ -58,6 +58,7 @@ function lot(over: Partial<Lot> = {}): Lot {
     fee: "1.500000000000",
     fxRateToBase: "1",
     note: "first buy",
+    includeInTaxes: true,
     amountBase: "201.50",
     remainingQty: "2.000000000000",
     remainingCostBasis: "201.50",
@@ -369,8 +370,27 @@ describe("editing a trade", () => {
         currency: "EUR",
         fee: "1.5",
         note: "first buy",
+        includeInTaxes: true,
       },
     });
+  });
+
+  it("lets crypto lots be excluded from taxes when editing", async () => {
+    const user = show([WITH_LOT]);
+    await openEditForm(user);
+
+    const checkbox = screen.getByLabelText("Include in taxes");
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(lotSpies.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        holdingId: "BTC",
+        lotId: "lot1",
+        input: expect.objectContaining({ includeInTaxes: false }),
+      }),
+    );
   });
 
   it("keeps the form open and names the conflicting sale when the replay rejects the edit", async () => {

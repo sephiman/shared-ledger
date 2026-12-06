@@ -11,6 +11,7 @@ import com.sephilabs.sharedledger.networth.liability.LiabilityRepository
 import com.sephilabs.sharedledger.networth.liability.LiabilityType
 import com.sephilabs.sharedledger.networth.snapshot.AutoSnapshotService
 import com.sephilabs.sharedledger.networth.snapshot.CASH_CLASS
+import com.sephilabs.sharedledger.portfolio.ASSET_CLASS_TO_SNAPSHOT_CODE
 import com.sephilabs.sharedledger.portfolio.PortfolioValuationService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -24,6 +25,8 @@ data class TaxWealth(
     val cash: BigDecimal,
     // Portfolio and manually tracked investment classes (ETFs, stocks, funds, crypto).
     val investments: BigDecimal,
+    // Portfolio value belonging to lots marked excluded from taxes (shown for transparency, never taxed).
+    val excludedInvestments: BigDecimal = BigDecimal.ZERO,
     // Outstanding money lent to others (principal + accrued interest).
     val lent: BigDecimal,
     val property: BigDecimal,
@@ -56,6 +59,22 @@ class TaxWealthService(
     @Transactional(readOnly = true)
     fun wealthAt(householdId: UUID, date: LocalDate): TaxWealth {
         val request = autoSnapshots.buildRequest(householdId, date)
+        // Replace portfolio-priced classes with their tax-included valuation rather than filtering inside
+        // AutoSnapshotService, so excluding all lots of a class yields 0 instead of falling back to an older snapshot.
+        val fullValuation = valuation.valuationAt(householdId, date)
+        val pricedClasses = fullValuation.holdings
+            .filter { it.unitPrice != null }
+            .mapNotNull { ASSET_CLASS_TO_SNAPSHOT_CODE[it.assetClass] }
+            .toSet()
+        val taxValuation = valuation.valuationAt(householdId, date, onlyTaxIncluded = true)
+        val investmentAssets = request.assets.filter { it.assetClassCode != CASH_CLASS && it.assetClassCode != PENSION_CLASS }
+        val fullInvestments = investmentAssets.sumOf { it.value }
+        val taxInvestments = investmentAssets.sumOf {
+            if (it.assetClassCode in pricedClasses) taxValuation.byClass[it.assetClassCode] ?: BigDecimal.ZERO
+            else it.value
+        }
+        val excludedInvestments = (fullInvestments - taxInvestments).max(BigDecimal.ZERO)
+
         val assetTypes = assets.findAllByHouseholdIdAndActiveTrueOrderByNameAsc(householdId).associate { it.id to it.type }
         val activeLiabilities = liabilities.findAllByHouseholdIdAndActiveTrueOrderByNameAsc(householdId)
         val liabilityTypes = activeLiabilities.associate { it.id to it.type }
@@ -67,9 +86,8 @@ class TaxWealthService(
         return TaxWealth(
             date = date,
             cash = Money.normalize(request.assets.filter { it.assetClassCode == CASH_CLASS }.sumOf { it.value }),
-            investments = Money.normalize(
-                request.assets.filter { it.assetClassCode != CASH_CLASS && it.assetClassCode != PENSION_CLASS }.sumOf { it.value },
-            ),
+            investments = Money.normalize(taxInvestments),
+            excludedInvestments = Money.normalize(excludedInvestments),
             lent = lentAt(householdId, date),
             property = Money.normalize(namedAssets(AssetType.property)),
             vehicles = Money.normalize(namedAssets(AssetType.vehicle)),
@@ -87,7 +105,7 @@ class TaxWealthService(
     @Transactional(readOnly = true)
     fun netContributions(householdId: UUID, from: LocalDate, to: LocalDate, includeFees: Boolean = true): BigDecimal =
         Money.normalize(
-            valuation.cashFlows(householdId, includeFees = includeFees)
+            valuation.cashFlows(householdId, includeFees = includeFees, onlyTaxIncluded = true)
                 .filter { (d, _) -> d.isAfter(from) && !d.isAfter(to) }
                 .sumOf { it.second },
         )

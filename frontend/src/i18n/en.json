@@ -781,6 +781,8 @@
     "lot_currency": "Currency",
     "fee": "Fee",
     "note": "Note",
+    "include_in_taxes": "Include in taxes",
+    "excluded_from_taxes": "Not in taxes",
     "lots": "Trades",
     "add_lot": "Register buy",
     "edit_lot": "Edit trade",
@@ -1076,6 +1078,7 @@
     "wealth": {
       "cash": "Cash",
       "investments": "Investments",
+      "excludedInvestments": "Excluded from taxes",
       "lent": "Lent to others",
       "property": "Property",
       "vehicles": "Vehicles",
@@ -1090,7 +1093,14 @@
     "debts_title": "Debts",
     "debts_mortgage": "Mortgage on my home",
     "debts_help_nl": "Tick your home mortgage: it belongs to box 1 and does not reduce box 3. It is the same type as in Liabilities.",
-    "debts_help_es": "Tick your main-home mortgage: it is netted against the home's value before its exemption. It is the same type as in Liabilities."
+    "debts_help_es": "Tick your main-home mortgage: it is netted against the home's value before its exemption. It is the same type as in Liabilities.",
+    "crypto_lots_title": "Crypto lots included in taxes",
+    "crypto_lots_all_included": "All included",
+    "crypto_lots_excluded_count": "{{excluded}} of {{total}} excluded",
+    "crypto_lots_help": "Untick lots not known to the tax office to leave them out of the tax estimate, realized gains and fees. Your Portfolio and Net Worth are unaffected.",
+    "crypto_lots_include_all": "Include all",
+    "crypto_lots_exclude_all": "Exclude all",
+    "crypto_lots_oversell": "Among the included lots, sales exceed prior purchases — check whether the matching buy or sell lot should have the same setting."
   },
   "lendings": {
     "header_description": "Money you lend to others — tracking only. Not counted toward your Wealth (a deliberate choice) and not linked to transactions.",
@@ -2691,7 +2701,8 @@
         "traded_on": "Trade date, YYYY-MM-DD.",
         "grouping": "Multiple trades of one holding = multiple rows with the same asset_class and symbol. Sells must be covered by earlier buys.",
         "dedup": "Rows matching an existing trade on type, asset class, symbol, date, quantity, unit price and currency are skipped, so re-importing an export is safe.",
-        "note": "Optional free-text note for the trade, up to 500 characters. Not part of the duplicate check."
+        "note": "Optional free-text note for the trade, up to 500 characters. Not part of the duplicate check.",
+        "include_in_taxes": "Optional (true or false, defaults to true). Set to false to exclude the lot from tax estimates and realized gains."
       },
       "assets": {
         "intro": "One asset per name, with zero or more dated value rows. Repeat the name on each value row; leave value_date and value empty to import an asset with no history yet.",
