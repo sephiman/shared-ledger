@@ -327,6 +327,50 @@ export function usePortfolioEvolution(householdId: string, filters: EvolutionFil
   });
 }
 
+export interface RealizedGainRow {
+  lotId: string;
+  holdingId: string;
+  symbol: string;
+  label: string | null;
+  assetClass: HoldingAssetClass;
+  isin: string | null;
+  tradedOn: string;
+  quantity: string;
+  unitPrice: string;
+  currency: string;
+  fee: string | null;
+  // Base currency: proceeds net of the sale fee, FIFO cost of the units sold (purchase fees included), and their difference.
+  proceeds: string;
+  costBasis: string;
+  result: string;
+}
+
+export interface RealizedGains {
+  // Calendar years with at least one sale, newest first.
+  years: number[];
+  year: number | null;
+  rows: RealizedGainRow[];
+  proceeds: string;
+  costBasis: string;
+  gains: string;
+  losses: string;
+  net: string;
+}
+
+export function useRealizedGains(householdId: string, year: number | null) {
+  return useQuery({
+    queryKey: ["portfolio", householdId, "realized-gains", year],
+    queryFn: async () =>
+      (await apiClient.get<RealizedGains>(`/households/${householdId}/portfolio/realized-gains`, {
+        params: year == null ? {} : { year },
+      })).data,
+  });
+}
+
+export function realizedGainsCsvUrl(householdId: string, year: number): string {
+  return `/api/households/${householdId}/portfolio/realized-gains.csv?year=${year}`;
+}
+
 export interface PriceRefreshStatus {
   running: boolean;
   lastFinishedAt: string | null;

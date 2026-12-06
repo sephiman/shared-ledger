@@ -4,6 +4,7 @@ import type { ChartTooltipPayloadItem } from "@/components/charts/ChartTooltip";
 import { formatMoney, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import type { TradeMarker } from "./tradeMarkers";
+import { Ticker } from "@/components/ui/Ticker";
 
 export const BUY_COLOR = "#22c55e";
 export const SELL_COLOR = "#ef4444";
@@ -86,10 +87,10 @@ export function TradesTooltip({
                 <span className="font-medium">
                   {tr.type === "BUY" ? t("portfolio.trade_buy") : t("portfolio.trade_sell")}
                   {showSymbol && (
-                    <span className="notranslate" translate="no">
+                    <>
                       {" "}
-                      {tr.symbol}
-                    </span>
+                      <Ticker>{tr.symbol}</Ticker>
+                    </>
                   )}
                 </span>
                 <span className="text-gray-500 dark:text-gray-400"> · {formatDate(tr.tradedOn, lang)}</span>

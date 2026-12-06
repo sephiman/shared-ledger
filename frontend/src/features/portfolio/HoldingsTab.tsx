@@ -39,6 +39,7 @@ import { fractionToPercent, percentLabel, pnlTone, returnPercents, signedMoney }
 import { formatPriceAge, oldestStalePriceAge, priceAge, priceAsOfLabel, type PriceAge } from "./priceFreshness";
 import { createLotMeasureState, trimZeroTail, updateLotMeasure, type LotMeasureField } from "./lotMath";
 import { cn } from "@/lib/cn";
+import { Ticker } from "@/components/ui/Ticker";
 
 const ASSET_CLASSES: HoldingAssetClass[] = ["crypto", "etf", "stock", "fund"];
 
@@ -440,7 +441,7 @@ export function HoldingsTab() {
                           <div className="min-w-0 flex-1">
                             <p className="font-medium">
                               <span className="mr-1 inline-block w-3 text-xs text-gray-400" aria-hidden>{isOpen ? "▾" : "▸"}</span>
-                              {row.holding.symbol}
+                              <Ticker>{row.holding.symbol}</Ticker>
                               <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
                                 {t(`portfolio.class.${row.holding.assetClass}`)}
                               </span>
@@ -547,7 +548,7 @@ export function HoldingsTab() {
                         >
                           <td className="w-5 px-0.5 py-2 text-center text-xs text-gray-400" aria-hidden>{isOpen ? "▾" : "▸"}</td>
                           <td className="w-full py-2 pr-2 break-words">
-                            <span className="font-medium">{row.holding.symbol}</span>
+                            <Ticker className="font-medium">{row.holding.symbol}</Ticker>
                             {row.holding.label && (
                               <span className="ml-1.5 text-gray-500 dark:text-gray-400" title={row.holding.label}>{row.holding.label}</span>
                             )}
@@ -846,7 +847,12 @@ function HoldingDetail({
           {holding.linked
             ? t("portfolio.linked_to", { provider: holding.provider, symbol: holding.providerSymbol })
             : t("portfolio.not_linked")}
-          {holding.isin && ` · ISIN ${holding.isin}`}
+          {holding.isin && (
+            <>
+              {" · ISIN "}
+              <Ticker>{holding.isin}</Ticker>
+            </>
+          )}
           {` · ${holding.nativeCurrency}`}
           {freshness && (
             <span className={age?.stale ? "text-amber-600 dark:text-amber-400" : undefined}> · {freshness}</span>

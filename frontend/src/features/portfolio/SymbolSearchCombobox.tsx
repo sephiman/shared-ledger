@@ -4,6 +4,7 @@ import { useActiveHousehold } from "@/auth/AuthContext";
 import { useSymbolSearch, type HoldingAssetClass, type SymbolCandidate } from "@/api/portfolio";
 import { Input } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
+import { Ticker } from "@/components/ui/Ticker";
 
 const DEBOUNCE_MS = 350;
 
@@ -86,7 +87,7 @@ export function SymbolSearchCombobox({
                 setText(c.symbol ?? c.providerSymbol);
               }}
             >
-              <span className="font-medium">{c.symbol ?? c.providerSymbol}</span>
+              <Ticker className="font-medium">{c.symbol ?? c.providerSymbol}</Ticker>
               <span className="ml-2 text-gray-600 dark:text-gray-300">{c.name}</span>
               <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">
                 {[c.exchange, c.currency, c.isin].filter(Boolean).join(" · ")}

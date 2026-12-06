@@ -11,6 +11,7 @@ import {
 import { Button, FieldError } from "@/components/ui/primitives";
 import { formatPrice } from "@/lib/money";
 import { formatAlertTimestamp } from "./priceAlerts";
+import { Ticker } from "@/components/ui/Ticker";
 
 const MAX_DELIVERY_ATTEMPTS = 3;
 
@@ -124,7 +125,7 @@ export function PriceAlertsDrawer({ householdId, holdings, displayTimezone, onEd
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{alert.symbol}</span>
+                        <Ticker className="font-semibold">{alert.symbol}</Ticker>
                         {alert.label && (
                           <span className="truncate text-xs text-gray-500 dark:text-gray-400">{alert.label}</span>
                         )}

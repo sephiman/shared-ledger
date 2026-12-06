@@ -35,6 +35,7 @@ class PortfolioController(
     private val symbolSearch: SymbolSearchService,
     private val currentUser: CurrentUser,
     private val households: HouseholdRepository,
+    private val realizedGains: RealizedGainsService,
     private val metrics: AppMetrics,
 ) {
 
@@ -42,6 +43,22 @@ class PortfolioController(
     fun exportCsv(@PathVariable householdId: UUID): ResponseEntity<String> {
         val csv = service.exportCsv(householdId)
         return Csv.download(households.getOrThrow(householdId).name, "portfolio", csv)
+    }
+
+    @GetMapping("/realized-gains")
+    fun realizedGains(
+        @PathVariable householdId: UUID,
+        @RequestParam(required = false) year: Int?,
+    ): RealizedGainsDto = realizedGains.forYear(householdId, year)
+
+    @GetMapping("/realized-gains.csv")
+    fun realizedGainsCsv(
+        @PathVariable householdId: UUID,
+        @RequestParam(required = false) year: Int?,
+    ): ResponseEntity<String> {
+        val csv = realizedGains.csv(householdId, year)
+        val suffix = year?.let { "realized-gains-$it" } ?: "realized-gains"
+        return Csv.download(households.getOrThrow(householdId).name, suffix, csv)
     }
 
     @GetMapping("/symbol-search")

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HoldingSummary } from "@/api/portfolio";
-import { allocationBars, pnlContributions, returnColor } from "./allocationCharts";
+import { allocationBars, pnlContributions, returnColor, treemapGroups } from "./allocationCharts";
 
 describe("allocationBars", () => {
   it("sorts by value and folds sub-1 % items into one bucket", () => {
@@ -53,5 +53,38 @@ describe("returnColor", () => {
     expect(returnColor(-80)).toBe("rgb(239,68,68)");
     expect(returnColor(50)).toBe("rgb(34,197,94)");
     expect(returnColor(null)).toBe("rgb(71,85,105)");
+  });
+});
+
+describe("treemapGroups", () => {
+  const row = (symbol: string, assetClass: string, currentValue: string | null, unrealizedPnl = "0") =>
+    ({
+      holding: { symbol, assetClass },
+      currentValue,
+      unrealizedPnl,
+      unrealizedPnlPct: currentValue ? String(Number(unrealizedPnl) / (Number(currentValue) - Number(unrealizedPnl))) : null,
+    }) as unknown as HoldingSummary;
+
+  it("groups by class, biggest class first, folding sub-1 % holdings per class", () => {
+    const groups = treemapGroups(
+      [
+        row("WEBN", "etf", "900"),
+        row("BTC", "crypto", "80", "30"),
+        row("ADA", "crypto", "5", "-5"),
+        row("XRP", "crypto", "5", "-1"),
+        row("IBCI", "etf", "10"),
+        row("DEAD", "crypto", null),
+      ],
+      "Others",
+    );
+    expect(groups.map((g) => g.assetClass)).toEqual(["etf", "crypto"]);
+    // IBCI is exactly 1 %: kept. ADA and XRP fold together.
+    expect(groups[0].tiles.map((t) => t.name)).toEqual(["WEBN", "IBCI"]);
+    const others = groups[1].tiles[1];
+    expect(others.name).toBe("Others");
+    expect(others.members).toEqual(["ADA", "XRP"]);
+    expect(others.value).toBe(10);
+    // −6 unrealized over a joint cost of 16.
+    expect(others.unrealizedPct).toBeCloseTo(-37.5);
   });
 });

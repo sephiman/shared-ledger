@@ -35,6 +35,7 @@ import { ChartTooltip } from "@/components/charts/ChartTooltip";
 import { benchmarkColors, benchmarkColumnsByDate } from "./benchmarkOverlay";
 import { averagePrice, bucketTrades, monthTicks, sideAmount, tradesInRange, type TradeMarker } from "./tradeMarkers";
 import { BUY_COLOR, SELL_COLOR, TradesTooltip, tradeDot } from "./TradesTooltip";
+import { Ticker } from "@/components/ui/Ticker";
 
 const VALUE_COLOR = "#0ea5e9";
 const INVESTED_COLOR = "#6b7280";
@@ -541,7 +542,7 @@ export function PortfolioEvolutionTab() {
                           return (
                             <div className="rounded-md border border-border-strong bg-overlay p-2 text-xs text-gray-900 shadow-sm dark:text-gray-100">
                               <p className="mb-1 font-medium">
-                                <span className="notranslate" translate="no">{p.symbol}</span> ·{" "}
+                                <Ticker>{p.symbol}</Ticker> ·{" "}
                                 {formatDate(p.tradedOn, i18n.language)}
                               </p>
                               <p className="tabular-nums text-gray-600 dark:text-gray-300">

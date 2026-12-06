@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { formatMoney } from "@/lib/money";
 import { pnlTone, signedMoney, percentLabel, returnPercents } from "@/features/portfolio/valuation";
+import { Ticker } from "@/components/ui/Ticker";
 
 function toneClass(tone: ReturnType<typeof pnlTone>): string {
   if (tone === "positive") return "text-green-600 dark:text-green-400";
@@ -93,7 +94,7 @@ export function PortfolioOverviewTile({ householdId, currency, locale }: { house
         <ul className="mt-3 space-y-1 text-sm">
           {top.map((h) => (
             <li key={h.holding.id} className="flex justify-between">
-              <span className="truncate">{h.holding.symbol}</span>
+              <Ticker className="truncate">{h.holding.symbol}</Ticker>
               <span className="font-mono tabular-nums">{money(h.currentValue)}</span>
             </li>
           ))}

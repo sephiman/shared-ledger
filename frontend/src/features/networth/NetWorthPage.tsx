@@ -11,10 +11,11 @@ import { LendingsTab } from "../lendings/LendingsTab";
 import { HoldingsTab } from "../portfolio/HoldingsTab";
 import { PortfolioAllocationTab } from "../portfolio/PortfolioAllocationTab";
 import { PortfolioEvolutionTab } from "../portfolio/PortfolioEvolutionTab";
+import { RealizedGainsTab } from "../portfolio/RealizedGainsTab";
 
-type Tab = "holdings" | "allocation" | "evolution" | "snapshots" | "flows" | "assets" | "liabilities" | "lendings";
+type Tab = "holdings" | "allocation" | "evolution" | "gains" | "snapshots" | "flows" | "assets" | "liabilities" | "lendings";
 
-const TABS: Tab[] = ["holdings", "allocation", "evolution", "snapshots", "flows", "assets", "liabilities", "lendings"];
+const TABS: Tab[] = ["holdings", "allocation", "evolution", "gains", "snapshots", "flows", "assets", "liabilities", "lendings"];
 
 export function NetWorthPage() {
   const { t } = useTranslation();
@@ -35,6 +36,7 @@ export function NetWorthPage() {
     { value: "holdings", label: t("portfolio.title") },
     { value: "allocation", label: t("portfolio.allocation") },
     { value: "evolution", label: t("portfolio.evolution") },
+    { value: "gains", label: t("portfolio.gains_tab") },
     { value: "snapshots", label: t("networth.snapshots") },
     { value: "flows", label: t("networth.flows") },
     { value: "assets", label: t("networth.assets") },
@@ -64,6 +66,7 @@ export function NetWorthPage() {
           </section>
         </div>
       )}
+      {tab === "gains" && <RealizedGainsTab />}
       {tab === "snapshots" && <SnapshotsTab />}
       {tab === "flows" && <FlowsTab />}
       {tab === "assets" && <AssetsTab />}

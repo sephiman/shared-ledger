@@ -1,9 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { usePortfolioSummary } from "@/api/portfolio";
 import type { HoldingAssetClass } from "@/api/portfolio";
-import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
+import { Card, CardBody, CardHeader, Chip } from "@/components/ui/primitives";
 import {
   Bar,
   BarChart,
@@ -19,7 +19,15 @@ import {
 } from "recharts";
 import { formatCompactMoney, formatMoney, formatPercent } from "@/lib/money";
 import { AllocationTab as SnapshotAllocationPanel } from "@/features/networth/AllocationTab";
-import { allocationBars, pnlContributions, returnColor, type AllocationBar } from "./allocationCharts";
+import {
+  allocationBars,
+  pnlContributions,
+  returnColor,
+  treemapGroups,
+  type AllocationBar,
+  type TreemapTile,
+} from "./allocationCharts";
+import { Ticker } from "@/components/ui/Ticker";
 
 const BAR_COLOR = "#0ea5e9";
 const REALIZED_COLOR = "#22c55e";
@@ -27,15 +35,9 @@ const UNREALIZED_COLOR = "#a855f7";
 const ZERO_LINE_COLOR = "#9ca3af";
 const ROW_HEIGHT = 30;
 
-// A type alias, not an interface: Treemap's data type needs an implicit index signature.
-type TreemapLeaf = {
-  name: string;
-  size: number;
-  share: number;
-  unrealized: number | null;
-  unrealizedPct: number | null;
-  color: string;
-};
+// Type aliases, not interfaces: Treemap's data type needs an implicit index signature.
+type TreemapLeaf = TreemapTile & { size: number; color: string };
+type TreemapNode = TreemapLeaf | { name: string; assetClass: string; children: TreemapLeaf[] };
 
 function TooltipBox({ children }: { children: ReactNode }) {
   return (
@@ -66,22 +68,20 @@ export function PortfolioAllocationTab() {
     [summary],
   );
 
-  const treemap = useMemo<TreemapLeaf[]>(() => {
-    const total = priced.reduce((acc, h) => acc + Number(h.currentValue), 0);
-    return priced
-      .map((h) => {
-        const unrealizedPct = h.unrealizedPnlPct == null ? null : Number(h.unrealizedPnlPct) * 100;
-        return {
-          name: h.holding.symbol,
-          size: Number(h.currentValue),
-          share: total > 0 ? (Number(h.currentValue) / total) * 100 : 0,
-          unrealized: h.unrealizedPnl == null ? null : Number(h.unrealizedPnl),
-          unrealizedPct,
-          color: returnColor(unrealizedPct),
-        };
-      })
-      .sort((a, b) => b.size - a.size);
+  // Zoomed into one asset class, its holdings fill the whole treemap and fold relative to that class.
+  const [zoom, setZoom] = useState<string | null>(null);
+  const classShares = useMemo(() => {
+    const groups = treemapGroups(priced, "");
+    const total = groups.reduce((acc, g) => acc + g.value, 0);
+    return groups.map((g) => ({ assetClass: g.assetClass, share: total > 0 ? (g.value / total) * 100 : 0 }));
   }, [priced]);
+  const treemap = useMemo<TreemapNode[]>(() => {
+    const view = zoom ? priced.filter((h) => h.holding.assetClass === zoom) : priced;
+    const leaf = (tile: TreemapTile): TreemapLeaf => ({ ...tile, size: tile.value, color: returnColor(tile.unrealizedPct) });
+    const groups = treemapGroups(view, t("portfolio.allocation_others"));
+    if (zoom) return (groups[0]?.tiles ?? []).map(leaf);
+    return groups.map((g) => ({ name: g.assetClass, assetClass: g.assetClass, children: g.tiles.map(leaf) }));
+  }, [priced, zoom, t]);
 
   const bars = useMemo(() => {
     const others = t("portfolio.allocation_others");
@@ -134,7 +134,7 @@ export function PortfolioAllocationTab() {
                 if (!active || !b) return null;
                 return (
                   <TooltipBox>
-                    <p className="notranslate mb-1 font-medium" translate="no">{b.name}</p>
+                    <p className="mb-1 font-medium"><Ticker>{b.name}</Ticker></p>
                     <p className="tabular-nums">{money(b.value)} · {pct(b.share)}</p>
                     {b.members && <p className="mt-1 max-w-xs text-gray-500 dark:text-gray-400">{b.members.join(", ")}</p>}
                   </TooltipBox>
@@ -170,38 +170,69 @@ export function PortfolioAllocationTab() {
         treemap.length === 0 ? (
           empty
         ) : (
-          <div className="h-96">
-            <ResponsiveContainer width="100%" height="100%">
-              <Treemap
-                data={treemap}
-                dataKey="size"
-                nameKey="name"
-                isAnimationActive={false}
-                content={<TreemapCell lang={lang} />}
-              >
-                <Tooltip
-                  content={({ active, payload }) => {
-                    const leaf = payload?.[0]?.payload as TreemapLeaf | undefined;
-                    if (!active || !leaf?.name) return null;
-                    return (
-                      <TooltipBox>
-                        <p className="notranslate mb-1 font-medium" translate="no">{leaf.name}</p>
-                        <p className="tabular-nums">{money(leaf.size)} · {pct(leaf.share)}</p>
-                        {leaf.unrealized != null && (
-                          <p className="tabular-nums">
-                            <Muted>{t("portfolio.unrealized_pnl")}: </Muted>
-                            <span className={tone(leaf.unrealized)}>
-                              {signedMoney(leaf.unrealized)}
-                              {leaf.unrealizedPct != null && ` (${signedPct(leaf.unrealizedPct)})`}
+          <div>
+            {classShares.length > 1 && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                <Chip active={zoom == null} onClick={() => setZoom(null)}>
+                  {t("common.all")}
+                </Chip>
+                {classShares.map((c) => (
+                  <Chip key={c.assetClass} active={zoom === c.assetClass} onClick={() => setZoom(c.assetClass)}>
+                    {t(`portfolio.class.${c.assetClass}`)} · {pct(c.share)}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            <div className="h-96">
+              <ResponsiveContainer width="100%" height="100%">
+                <Treemap
+                  data={treemap}
+                  dataKey="size"
+                  nameKey="name"
+                  isAnimationActive={false}
+                  content={<TreemapCell lang={lang} />}
+                  onClick={(node) => {
+                    const assetClass = (node as unknown as { assetClass?: string }).assetClass;
+                    if (!zoom && assetClass) setZoom(assetClass);
+                  }}
+                >
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      const leaf = payload?.[0]?.payload as TreemapLeaf | undefined;
+                      if (!active || !leaf?.name || leaf.size == null) return null;
+                      return (
+                        <TooltipBox>
+                          <p className="mb-1 font-medium">
+                            <Ticker>{leaf.name}</Ticker>
+                            <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">
+                              {t(`portfolio.class.${leaf.assetClass}`)}
                             </span>
                           </p>
-                        )}
-                      </TooltipBox>
-                    );
-                  }}
-                />
-              </Treemap>
-            </ResponsiveContainer>
+                          <p className="tabular-nums">{money(leaf.size)} · {pct(leaf.share)}</p>
+                          {leaf.members && (
+                            <p className="max-w-xs text-gray-500 dark:text-gray-400">
+                              <Ticker>{leaf.members.join(", ")}</Ticker>
+                            </p>
+                          )}
+                          {leaf.unrealized != null && (
+                            <p className="tabular-nums">
+                              <Muted>{t("portfolio.unrealized_pnl")}: </Muted>
+                              <span className={tone(leaf.unrealized)}>
+                                {signedMoney(leaf.unrealized)}
+                                {leaf.unrealizedPct != null && ` (${signedPct(leaf.unrealizedPct)})`}
+                              </span>
+                            </p>
+                          )}
+                        </TooltipBox>
+                      );
+                    }}
+                  />
+                </Treemap>
+              </ResponsiveContainer>
+            </div>
+            {!zoom && classShares.length > 1 && (
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{t("portfolio.allocation_treemap_zoom_hint")}</p>
+            )}
           </div>
         ),
         { description: t("portfolio.allocation_treemap_description"), wide: true },
@@ -226,7 +257,7 @@ export function PortfolioAllocationTab() {
                     if (!active || !c) return null;
                     return (
                       <TooltipBox>
-                        <p className="notranslate mb-1 font-medium" translate="no">{c.symbol}</p>
+                        <p className="mb-1 font-medium"><Ticker>{c.symbol}</Ticker></p>
                         <p className="tabular-nums">
                           <span style={{ color: REALIZED_COLOR }} className="mr-1">●</span>
                           <Muted>{t("portfolio.realized_pnl")}: </Muted>
@@ -283,7 +314,8 @@ function SymbolTick(props: { x?: number; y?: number; payload?: { value?: string 
   );
 }
 
-/** One treemap tile: symbol and weight, plus the unrealized % when the tile has room for a second line. */
+/** One treemap node. A class group draws only a light outline: its holdings are inset by a pixel on top of it,
+ *  so the outline shows as a line between classes while tiles of one class are split by dark gaps. */
 function TreemapCell(props: {
   lang: string;
   x?: number;
@@ -295,23 +327,27 @@ function TreemapCell(props: {
   color?: string;
   share?: number;
   unrealizedPct?: number | null;
+  children?: unknown[];
 }) {
-  const { lang, x = 0, y = 0, width = 0, height = 0, depth, name, color, share, unrealizedPct } = props;
+  const { lang, x = 0, y = 0, width = 0, height = 0, depth, name, color, share, unrealizedPct, children } = props;
   if (depth === 0 || width <= 0 || height <= 0) return <g />;
+  if (children && children.length > 0) {
+    return <rect x={x} y={y} width={width} height={height} fill="none" stroke="#cbd5e1" strokeOpacity={0.7} strokeWidth={2} />;
+  }
   const second =
     share == null
       ? ""
       : `${formatPercent(share, lang, 1)}${unrealizedPct != null ? ` · ${unrealizedPct >= 0 ? "+" : ""}${formatPercent(unrealizedPct, lang, 0)}` : ""}`;
   return (
-    <g>
-      <rect x={x} y={y} width={width} height={height} fill={color} stroke="#0f172a" strokeWidth={2} />
+    <g style={{ cursor: "pointer" }}>
+      <rect x={x + 1} y={y + 1} width={Math.max(0, width - 2)} height={Math.max(0, height - 2)} fill={color} />
       {width > 44 && height > 22 && (
-        <text x={x + 6} y={y + 16} fill="#fff" fontSize={12} fontWeight={600} className="notranslate">
+        <text x={x + 7} y={y + 17} fill="#fff" fontSize={12} fontWeight={600} className="notranslate">
           {name}
         </text>
       )}
       {width > 90 && height > 40 && (
-        <text x={x + 6} y={y + 32} fill="#fff" fillOpacity={0.85} fontSize={11}>
+        <text x={x + 7} y={y + 33} fill="#fff" fillOpacity={0.85} fontSize={11}>
           {second}
         </text>
       )}

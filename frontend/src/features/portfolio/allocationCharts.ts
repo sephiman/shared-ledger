@@ -62,3 +62,63 @@ export function returnColor(pct: number | null, cap = 50): string {
   const mix = NEUTRAL.map((c, i) => Math.round(c + (to[i] - c) * k));
   return `rgb(${mix.join(",")})`;
 }
+
+// A type alias, not an interface, so it satisfies recharts' index-signature data type.
+export type TreemapTile = {
+  name: string;
+  assetClass: string;
+  value: number;
+  // Percentage points of the treemap's total.
+  share: number;
+  unrealized: number | null;
+  unrealizedPct: number | null;
+  // Symbols folded into this tile; only set on an "others" tile.
+  members?: string[];
+};
+
+/** Treemap tiles grouped by asset class. Within each class, holdings under [minShare] % of the whole view fold
+ *  into one [othersLabel] tile (again only when at least two would), whose unrealized % is over their joint cost. */
+export function treemapGroups(
+  rows: HoldingSummary[],
+  othersLabel: string,
+  minShare = 1,
+): { assetClass: string; value: number; tiles: TreemapTile[] }[] {
+  const priced = rows.filter((r) => r.currentValue != null && Number(r.currentValue) > 0);
+  const total = priced.reduce((acc, r) => acc + Number(r.currentValue), 0);
+  if (total <= 0) return [];
+  const byClass = new Map<string, TreemapTile[]>();
+  for (const r of priced) {
+    const value = Number(r.currentValue);
+    const tile: TreemapTile = {
+      name: r.holding.symbol,
+      assetClass: r.holding.assetClass,
+      value,
+      share: (value / total) * 100,
+      unrealized: r.unrealizedPnl == null ? null : Number(r.unrealizedPnl),
+      unrealizedPct: r.unrealizedPnlPct == null ? null : Number(r.unrealizedPnlPct) * 100,
+    };
+    byClass.set(tile.assetClass, [...(byClass.get(tile.assetClass) ?? []), tile]);
+  }
+  return [...byClass.entries()]
+    .map(([assetClass, tiles]) => {
+      const sorted = tiles.sort((a, b) => b.value - a.value);
+      const small = sorted.filter((t) => t.share < minShare);
+      const kept = small.length < 2 ? sorted : sorted.filter((t) => t.share >= minShare);
+      if (small.length >= 2) {
+        const value = small.reduce((acc, t) => acc + t.value, 0);
+        const unrealized = small.reduce((acc, t) => acc + (t.unrealized ?? 0), 0);
+        const cost = value - unrealized;
+        kept.push({
+          name: othersLabel,
+          assetClass,
+          value,
+          share: (value / total) * 100,
+          unrealized,
+          unrealizedPct: cost > 0 ? (unrealized / cost) * 100 : null,
+          members: small.map((t) => t.name),
+        });
+      }
+      return { assetClass, value: kept.reduce((acc, t) => acc + t.value, 0), tiles: kept };
+    })
+    .sort((a, b) => b.value - a.value);
+}

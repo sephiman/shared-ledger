@@ -389,7 +389,7 @@ class HoldingService(
     )
 
     /** Cost of a BUY / proceeds of a SELL in base currency, fee included. */
-    private fun lotAmountBase(lot: HoldingLot): BigDecimal {
+    internal fun lotAmountBase(lot: HoldingLot): BigDecimal {
         val mc = MathContext.DECIMAL64
         val gross = lot.quantity.multiply(lot.unitPrice, mc)
         val withFee = when (lot.type) {
