@@ -269,7 +269,10 @@ class PortfolioValuationService(
                 // (BUY = +cost, SELL = −proceeds, in base). Assumes priced holdings, in
                 // line with `value`; TWR chains the same daily valuation below.
                 var cumFlow = BigDecimal.ZERO
+                var unitPrice: BigDecimal? = null
+                var avgCost: BigDecimal? = null
                 for (holding in all) {
+                    if (holdingId != null) unitPrice = basePriceAt(holding, date, priceSeries, fxSeries)
                     val entries = entriesByHolding.getValue(holding.id).filter { !it.tradedOn.isAfter(date) }
                     if (entries.isEmpty()) continue
                     cumFlow = entries.fold(cumFlow) { acc, e -> acc.add(cashFlowBase(e), MathContext.DECIMAL64) }
@@ -278,11 +281,11 @@ class PortfolioValuationService(
                     invested += state.remainingCostBasisBase
                     realized += state.realizedPnlBase
                     if (state.netQuantity.signum() == 0) continue
-                    val price = priceSeries[holding.id]?.at(date) ?: continue
-                    val currency = priceCurrencyFor(holding)
-                    val fx = if (currency == baseCurrency) BigDecimal.ONE else fxSeries[currency]?.at(date) ?: continue
-                    val holdingValue = state.netQuantity.multiply(price, MathContext.DECIMAL64)
-                        .multiply(fx, MathContext.DECIMAL64)
+                    if (holdingId != null) {
+                        avgCost = state.remainingCostBasisBase.divide(state.netQuantity, MathContext.DECIMAL64)
+                    }
+                    val basePrice = basePriceAt(holding, date, priceSeries, fxSeries) ?: continue
+                    val holdingValue = state.netQuantity.multiply(basePrice, MathContext.DECIMAL64)
                     value += holdingValue
                     // Only priced holdings contribute: unpriced ones would fake a full loss.
                     unrealized += holdingValue.subtract(state.remainingCostBasisBase, MathContext.DECIMAL64)
@@ -309,10 +312,25 @@ class PortfolioValuationService(
                     Money.normalize(unrealized),
                     twrFactor.subtract(BigDecimal.ONE)
                         .setScale(PortfolioValuationCalculator.FRACTION_SCALE, RoundingMode.HALF_EVEN),
+                    unitPrice = unitPrice?.round(MathContext(10))?.stripTrailingZeros(),
+                    avgCost = avgCost?.round(MathContext(10))?.stripTrailingZeros(),
                 )
             }
 
         return PortfolioEvolutionDto(points)
+    }
+
+    /** Forward-filled market price per unit at [date], converted to base; null when unpriced or FX is missing. */
+    private fun basePriceAt(
+        holding: Holding,
+        date: LocalDate,
+        priceSeries: Map<UUID, ForwardFill>,
+        fxSeries: Map<String, ForwardFill>,
+    ): BigDecimal? {
+        val price = priceSeries[holding.id]?.at(date) ?: return null
+        val currency = priceCurrencyFor(holding)
+        val fx = if (currency == baseCurrency) BigDecimal.ONE else fxSeries[currency]?.at(date) ?: return null
+        return price.multiply(fx, MathContext.DECIMAL64)
     }
 
     /** The sample dates the [evolution] TWR curve would produce for the same filters, or null when there is no

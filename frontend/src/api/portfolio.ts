@@ -246,6 +246,9 @@ export interface PortfolioEvolutionPoint {
   unrealizedPnl: string;
   // Cumulative time-weighted return since the range start, as a fraction (0.1234 = +12.34 %).
   twrPct: string;
+  // Single-holding view only: price per unit and FIFO average remaining cost per unit, both in base currency.
+  unitPrice?: string | null;
+  avgCost?: string | null;
 }
 
 export interface PortfolioEvolution {

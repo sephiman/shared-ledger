@@ -8,7 +8,7 @@ import {
   usePortfolioSummary,
   type HoldingAssetClass,
 } from "@/api/portfolio";
-import { Card, CardBody, CardHeader, Label, Select } from "@/components/ui/primitives";
+import { Card, CardBody, CardHeader, Label, Select, Toggle } from "@/components/ui/primitives";
 import { RangeSelector } from "@/components/ui/RangeSelector";
 import { defaultRange, resolveRange, type RangeValue } from "@/lib/range";
 import {
@@ -24,10 +24,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatCompactMoney, formatMoney, formatPercent } from "@/lib/money";
+import { formatCompactMoney, formatMoney, formatPercent, formatPrice } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { ChartTooltip } from "@/components/charts/ChartTooltip";
 import { benchmarkColors, benchmarkColumnsByDate } from "./benchmarkOverlay";
+import { averagePrice, bucketTrades, monthTicks, sideAmount } from "./tradeMarkers";
+import { BUY_COLOR, SELL_COLOR, TradesTooltip, tradeDot } from "./TradesTooltip";
 
 const VALUE_COLOR = "#0ea5e9";
 const INVESTED_COLOR = "#6b7280";
@@ -35,11 +37,15 @@ const REALIZED_COLOR = "#22c55e";
 const UNREALIZED_COLOR = "#a855f7";
 const TWR_COLOR = "#d946ef";
 const ZERO_LINE_COLOR = "#9ca3af";
+const PRICE_COLOR = "#0ea5e9";
+const AVG_COST_COLOR = "#f59e0b";
 
 // Both stacked panels share one synced cursor and align their plot areas by using the
 // same left axis width, so their X axes line up under a single tick/format policy.
 const SYNC_ID = "portfolio-evolution";
 const AXIS_WIDTH = 56;
+
+const NO_TRADES = new Map<string, never[]>();
 
 const ASSET_CLASSES: HoldingAssetClass[] = ["crypto", "etf", "stock", "fund"];
 
@@ -91,6 +97,7 @@ export function PortfolioEvolutionTab() {
   const [range, setRange] = useState<RangeValue>(defaultRange("1y"));
   // Off by default: the chart is identical to today until the user opts a benchmark in.
   const [selectedBenchmarks, setSelectedBenchmarks] = useState<string[]>([]);
+  const [showTrades, setShowTrades] = useState(true);
 
   const holdingOptions = useMemo(
     () =>
@@ -122,9 +129,49 @@ export function PortfolioEvolutionTab() {
         unrealized: Number(p.unrealizedPnl),
         // Fraction over the wire -> percentage points for the axis and tooltip.
         twr: Number(p.twrPct) * 100,
+        price: p.unitPrice == null ? null : Number(p.unitPrice),
+        avgCost: p.avgCost == null ? null : Number(p.avgCost),
       })),
     [evolution],
   );
+
+  // Trades of the holdings in scope, grouped onto the chart's sample dates (same filter as the backend).
+  const trades = useMemo(() => {
+    const rows = (summary?.holdings ?? []).filter(
+      (r) =>
+        r.holding.active &&
+        (!assetClass || r.holding.assetClass === assetClass) &&
+        (!holdingId || r.holding.id === holdingId),
+    );
+    return bucketTrades(rows, data.map((d) => d.date));
+  }, [summary, assetClass, holdingId, data]);
+
+  // Marker columns ride on the rows: value chart at the portfolio value, price chart at the traded price.
+  const markedData = useMemo(
+    () =>
+      data.map((d) => {
+        const day = trades.get(d.date);
+        if (!day) return d;
+        const buyAmt = sideAmount(day, "BUY");
+        const sellAmt = sideAmount(day, "SELL");
+        return {
+          ...d,
+          mk_buy: buyAmt > 0 ? d.value : null,
+          mk_sell: sellAmt > 0 ? d.value : null,
+          mk_buyPrice: averagePrice(day, "BUY"),
+          mk_sellPrice: averagePrice(day, "SELL"),
+          buyAmt: buyAmt > 0 ? buyAmt : null,
+          sellAmt: sellAmt > 0 ? sellAmt : null,
+        };
+      }),
+    [data, trades],
+  );
+  const maxTradeAmount = useMemo(() => {
+    let max = 0;
+    for (const day of trades.values()) max = Math.max(max, sideAmount(day, "BUY"), sideAmount(day, "SELL"));
+    return max;
+  }, [trades]);
+  const hasPriceSeries = !!holdingId && data.some((d) => d.price != null);
 
   const { data: benchmarks } = useBenchmarks(household.householdId);
   // Only hit the endpoint once the user opts in and there is a TWR curve to overlay onto.
@@ -193,6 +240,7 @@ export function PortfolioEvolutionTab() {
   }, [data]);
   const xPattern = spanDays > 92 ? "MMM yy" : "d MMM";
   const formatXTick = (value: string) => formatDate(value, i18n.language, xPattern);
+  const xTicks = useMemo(() => (spanDays > 92 ? monthTicks(data.map((d) => d.date)) : undefined), [data, spanDays]);
 
   const formatEuroTick = (value: number) => formatCompactMoney(value, household.currency, i18n.language);
   const formatPctTick = (value: number) => formatPercent(value, i18n.language, 0);
@@ -212,10 +260,41 @@ export function PortfolioEvolutionTab() {
       ]
     : [];
 
+  // Sub-unit coins need more than the compact € format: 0.04 must not read as "0€".
+  const formatPriceTick = (value: number) =>
+    Math.abs(value) >= 1000 ? formatEuroTick(value) : formatPrice(value, household.currency, i18n.language);
+
+  // Invisible lines whose only output is the buy/sell triangles; the legend still names them.
+  const markerLines = (buyKey: string, sellKey: string) => [
+    <Line
+      key={buyKey}
+      dataKey={buyKey}
+      stroke={BUY_COLOR}
+      strokeWidth={0}
+      legendType="triangle"
+      isAnimationActive={false}
+      activeDot={false}
+      dot={tradeDot("BUY", "buyAmt", maxTradeAmount)}
+      name={t("portfolio.trade_buys")}
+    />,
+    <Line
+      key={sellKey}
+      dataKey={sellKey}
+      stroke={SELL_COLOR}
+      strokeWidth={0}
+      legendType="triangle"
+      isAnimationActive={false}
+      activeDot={false}
+      dot={tradeDot("SELL", "sellAmt", maxTradeAmount)}
+      name={t("portfolio.trade_sells")}
+    />,
+  ];
+
   const xAxisProps = {
     dataKey: "date",
     tickFormatter: formatXTick,
     interval: "preserveStartEnd" as const,
+    ticks: xTicks,
     minTickGap: 40,
     tickMargin: 8,
     tick: { fontSize: 12 },
@@ -254,6 +333,9 @@ export function PortfolioEvolutionTab() {
             </Select>
           </div>
           <RangeSelector value={range} onChange={setRange} />
+          <div className="pb-2">
+            <Toggle label={t("portfolio.show_trades")} checked={showTrades} onChange={setShowTrades} />
+          </div>
         </div>
       </CardHeader>
       <CardBody className="space-y-5">
@@ -283,13 +365,19 @@ export function PortfolioEvolutionTab() {
 
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={data} syncId={SYNC_ID} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <ComposedChart data={markedData} syncId={SYNC_ID} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis {...xAxisProps} />
                   <YAxis width={AXIS_WIDTH} tickFormatter={formatEuroTick} tick={{ fontSize: 12 }} />
                   <Tooltip
                     content={(props) => (
-                      <ChartTooltip {...props} formatValue={(v) => money(Number(v))} />
+                      <TradesTooltip
+                        {...props}
+                        formatValue={(v) => money(Number(v))}
+                        trades={showTrades ? trades : NO_TRADES}
+                        currency={household.currency}
+                        showSymbol={!holdingId}
+                      />
                     )}
                   />
                   <Legend />
@@ -326,9 +414,64 @@ export function PortfolioEvolutionTab() {
                     dot={false}
                     name={t("portfolio.realized_pnl")}
                   />
+                  {showTrades && markerLines("mk_buy", "mk_sell")}
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+
+            {hasPriceSeries && (
+              <div className="border-t border-border pt-4">
+                <p className="font-medium">{t("portfolio.price_and_trades")}</p>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  {t("portfolio.price_and_trades_description")}
+                </p>
+                <div className="mt-3 h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={markedData} syncId={SYNC_ID} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis {...xAxisProps} />
+                      <YAxis
+                        width={AXIS_WIDTH}
+                        tickFormatter={formatPriceTick}
+                        tick={{ fontSize: 12 }}
+                        domain={["auto", "auto"]}
+                      />
+                      <Tooltip
+                        content={(props) => (
+                          <TradesTooltip
+                            {...props}
+                            formatValue={(v) => formatPrice(Number(v), household.currency, i18n.language)}
+                            trades={showTrades ? trades : NO_TRADES}
+                            currency={household.currency}
+                            showSymbol={false}
+                          />
+                        )}
+                      />
+                      <Legend />
+                      <Line
+                        type="monotone"
+                        dataKey="price"
+                        stroke={PRICE_COLOR}
+                        strokeWidth={1.5}
+                        dot={false}
+                        name={t("portfolio.unit_price")}
+                      />
+                      <Line
+                        type="stepAfter"
+                        dataKey="avgCost"
+                        stroke={AVG_COST_COLOR}
+                        strokeWidth={1.5}
+                        strokeDasharray="5 3"
+                        dot={false}
+                        connectNulls={false}
+                        name={t("portfolio.avg_cost")}
+                      />
+                      {showTrades && markerLines("mk_buyPrice", "mk_sellPrice")}
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
 
             <div className="border-t border-border pt-4">
               <p className="font-medium">{t("portfolio.roi_twr")} %</p>

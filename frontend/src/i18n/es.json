@@ -915,7 +915,18 @@
       "filter_all": "Todas ({{count}})",
       "filter_active": "Activas ({{count}})",
       "filter_finished": "Finalizadas ({{count}})"
-    }
+    },
+    "show_trades": "Mostrar operaciones",
+    "price_and_trades": "Precio y operaciones",
+    "price_and_trades_description": "Precio por unidad con tus compras (▲) y ventas (▼), de tamaño según el importe. La línea discontinua es tu coste medio por unidad (FIFO): por encima de ella estás en beneficio.",
+    "avg_cost": "Coste medio",
+    "trade_buys": "Compras",
+    "trade_sells": "Ventas",
+    "trade_buy": "Compra",
+    "trade_sell": "Venta",
+    "trade_since": "Desde entonces",
+    "trade_more_one": "+{{count}} operación más",
+    "trade_more_other": "+{{count}} operaciones más"
   },
   "lendings": {
     "header_description": "Dinero que prestas a otras personas — solo seguimiento. No se cuenta en tu Patrimonio (una decisión deliberada) y no está vinculado a transacciones.",

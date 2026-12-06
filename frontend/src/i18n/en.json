@@ -915,7 +915,18 @@
       "filter_all": "All ({{count}})",
       "filter_active": "Active ({{count}})",
       "filter_finished": "Finished ({{count}})"
-    }
+    },
+    "show_trades": "Show trades",
+    "price_and_trades": "Price and trades",
+    "price_and_trades_description": "Price per unit with your buys (▲) and sales (▼), sized by amount. The dashed line is your average cost per unit (FIFO): above it you are in profit.",
+    "avg_cost": "Average cost",
+    "trade_buys": "Buys",
+    "trade_sells": "Sales",
+    "trade_buy": "Buy",
+    "trade_sell": "Sale",
+    "trade_since": "Since then",
+    "trade_more_one": "+{{count}} more trade",
+    "trade_more_other": "+{{count}} more trades"
   },
   "lendings": {
     "header_description": "Money you lend to others — tracking only. Not counted toward your Wealth (a deliberate choice) and not linked to transactions.",

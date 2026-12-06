@@ -254,6 +254,12 @@ data class PortfolioEvolutionPointDto(
     // (0.1234 = +12.34 %). Contribution/withdrawal timing is excluded; 0 at the start.
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     val twrPct: BigDecimal,
+    // Single-holding view only (null otherwise): market price per unit and FIFO average remaining cost
+    // per unit, both in base currency so trades plot on the same axis. avgCost is null while flat.
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    val unitPrice: BigDecimal? = null,
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    val avgCost: BigDecimal? = null,
 )
 
 data class PortfolioEvolutionDto(

@@ -328,6 +328,37 @@ class PortfolioValuationIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `single-holding evolution carries the unit price and the FIFO average cost`() {
+        val (user, household) = seed()
+        val coinId = "btc-avg-${System.nanoTime()}"
+        val holding = createLinkedCrypto(household.id, user, "BTC", coinId)
+        addLot(household.id, holding.id, user, LocalDate.of(2026, 6, 2), "1", "100")
+        addLot(household.id, holding.id, user, LocalDate.of(2026, 6, 3), "1", "200")
+        holdingService.addLot(
+            household.id, holding.id,
+            LotRequest(type = LotType.SELL, tradedOn = LocalDate.of(2026, 6, 4), quantity = BigDecimal("1"), unitPrice = BigDecimal("250")),
+            user,
+        )
+        storePrice("coingecko", coinId, "EUR", LocalDate.of(2026, 6, 1), "90")
+        storePrice("coingecko", coinId, "EUR", LocalDate.of(2026, 6, 3), "210")
+
+        val points = service.evolution(household.id, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 4), holdingId = holding.id).points
+
+        // Before the first buy: priced, but no position yet.
+        assertThat(points[0].unitPrice).isEqualByComparingTo(BigDecimal("90"))
+        assertThat(points[0].avgCost).isNull()
+        assertThat(points[1].avgCost).isEqualByComparingTo(BigDecimal("100"))
+        assertThat(points[2].unitPrice).isEqualByComparingTo(BigDecimal("210"))
+        assertThat(points[2].avgCost).isEqualByComparingTo(BigDecimal("150"))
+        // FIFO sells the 100 lot first, so the remaining unit costs 200.
+        assertThat(points[3].avgCost).isEqualByComparingTo(BigDecimal("200"))
+
+        // Aggregated views never carry per-unit figures.
+        assertThat(service.evolution(household.id, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 4)).points)
+            .allSatisfy { assertThat(it.unitPrice).isNull(); assertThat(it.avgCost).isNull() }
+    }
+
+    @Test
     fun `evolution filters by asset class and by holding`() {
         val (user, household) = seed()
         val coinId = "btc-filter-${System.nanoTime()}"
