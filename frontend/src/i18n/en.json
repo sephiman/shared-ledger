@@ -927,6 +927,7 @@
     "trade_buy": "Buy",
     "trade_sell": "Sale",
     "trade_since": "Since then",
+    "trade_price_now": "Price now",
     "trade_more_one": "+{{count}} more trade",
     "trade_more_other": "+{{count}} more trades",
     "purchase_map": "Purchase map",

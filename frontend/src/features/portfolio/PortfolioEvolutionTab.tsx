@@ -608,8 +608,15 @@ export function PortfolioEvolutionTab() {
                                 <span className="text-gray-500 dark:text-gray-400">{t("portfolio.trade_since")}: </span>
                                 <span className={p.y >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
                                   {signedPct(p.y)}
+                                  {p.changeBase != null && ` (${signedMoney(p.changeBase)})`}
                                 </span>
                               </p>
+                              {p.currentPrice != null && (
+                                <p className="tabular-nums">
+                                  <span className="text-gray-500 dark:text-gray-400">{t("portfolio.trade_price_now")}: </span>
+                                  {formatPrice(p.currentPrice, household.currency, i18n.language, p.priceBase)}
+                                </p>
+                              )}
                             </div>
                           );
                         }}

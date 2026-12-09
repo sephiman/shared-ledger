@@ -12,6 +12,9 @@ export interface TradeMarker {
   amountBase: number;
   // BUY: change from the trade price to today's price; null when unpriced or closed.
   returnPct: number | null;
+  // BUY: today's base price per unit and what this lot's units gained or lost at it (fees excluded, like returnPct).
+  currentPrice: number | null;
+  changeBase: number | null;
   // SELL: the sale's realized P&L, when the summary carries it.
   realizedPnl: number | null;
 }
@@ -32,6 +35,7 @@ export function tradesInRange(rows: HoldingSummary[], from: string, to: string):
       if (lot.tradedOn < from || lot.tradedOn > to) continue;
       // Trimmed so FX float noise never widens the price formatting to 20 decimals.
       const priceBase = Number((Number(lot.unitPrice) * Number(lot.fxRateToBase)).toPrecision(10));
+      const isPricedBuy = lot.type === "BUY" && now != null && priceBase > 0;
       out.push({
         lotId: lot.id,
         symbol: row.holding.symbol,
@@ -40,7 +44,9 @@ export function tradesInRange(rows: HoldingSummary[], from: string, to: string):
         quantity: Number(lot.quantity),
         priceBase,
         amountBase: Number(lot.amountBase),
-        returnPct: lot.type === "BUY" && now != null && priceBase > 0 ? (now / priceBase - 1) * 100 : null,
+        returnPct: isPricedBuy ? (now / priceBase - 1) * 100 : null,
+        currentPrice: isPricedBuy ? now : null,
+        changeBase: isPricedBuy ? Number(lot.quantity) * (now - priceBase) : null,
         realizedPnl: lot.type === "SELL" && lot.realizedPnl != null ? Number(lot.realizedPnl) : null,
       });
     }

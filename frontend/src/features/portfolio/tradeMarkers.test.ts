@@ -37,6 +37,9 @@ describe("bucketTrades", () => {
     // Today 200/unit: the 50 buy is +300 %, the sell carries its realized P&L.
     const [buy, sell] = buckets.get("2026-01-08")!;
     expect(buy.returnPct).toBeCloseTo(300);
+    expect(buy.currentPrice).toBeCloseTo(200);
+    expect(buy.changeBase).toBeCloseTo(150);
+    expect(sell.changeBase).toBeNull();
     expect(sell.returnPct).toBeNull();
     expect(sell.realizedPnl).toBe(200);
   });
@@ -49,6 +52,8 @@ describe("bucketTrades", () => {
     const [t] = buckets.get("2026-01-01")!;
     expect(t.priceBase).toBeCloseTo(9);
     expect(t.returnPct).toBeNull();
+    expect(t.currentPrice).toBeNull();
+    expect(t.changeBase).toBeNull();
   });
 });
 
