@@ -7,6 +7,11 @@ import type { FireProjection } from "@/api/fire";
 import { FireChart } from "./FireChart";
 import { makeProjection } from "./fireTestProjection";
 
+vi.mock("@/auth/AuthContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/auth/AuthContext")>()),
+  useActiveHousehold: () => ({ householdId: "h1", name: "Home", currency: "EUR", role: "owner" }),
+}));
+
 // jsdom measures every container at 0×0, so the responsive wrapper would never draw the chart.
 vi.mock("recharts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("recharts")>()),

@@ -244,7 +244,7 @@ describe("hiding closed and dust holdings", () => {
   it("remembers the toggle in this browser across a remount", async () => {
     const user = show([OPEN, CLOSED]);
     await user.click(screen.getByRole("checkbox", { name: "Show closed" }));
-    expect(localStorage.getItem("sl.portfolio.showClosed")).toBe("1");
+    expect(localStorage.getItem("sl.h1.portfolio.holdings.showClosed")).toBe("true");
 
     cleanup();
     render(<HoldingsTab />);
@@ -628,6 +628,26 @@ describe("sorting by column", () => {
     const user = show([BTC, SECOND_OPEN, ADA]);
     await user.click(screen.getByRole("button", { name: "Current value" }));
     await user.selectOptions(screen.getByRole("combobox"), "crypto");
+    expect(tableOrder()).toEqual(["BTC", "ADA"]);
+  });
+
+  it("remembers the column and the asset-type filter after leaving the tab and coming back", async () => {
+    const user = show([BTC, SECOND_OPEN, ADA]);
+    await user.click(screen.getByRole("button", { name: "Current value" }));
+    await user.selectOptions(screen.getByRole("combobox"), "crypto");
+
+    cleanup();
+    render(<HoldingsTab />);
+    expect(screen.getByRole("combobox")).toHaveValue("crypto");
+    expect(tableOrder()).toEqual(["BTC", "ADA"]);
+  });
+
+  it("shows everything again when the remembered asset type is no longer held", async () => {
+    const user = show([BTC, SECOND_OPEN]);
+    await user.selectOptions(screen.getByRole("combobox"), "etf");
+
+    cleanup();
+    show([BTC, ADA]);
     expect(tableOrder()).toEqual(["BTC", "ADA"]);
   });
 

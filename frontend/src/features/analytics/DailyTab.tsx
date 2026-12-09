@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreYearMonth, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -82,7 +83,7 @@ export function DailyTab() {
   const household = useActiveHousehold();
   const locale = i18n.language;
 
-  const [selectedMonth, setSelectedMonth] = useState<YearMonth>(todayYearMonth());
+  const [selectedMonth, setSelectedMonth] = usePersistedState("analytics.daily.month", todayYearMonth, restoreYearMonth);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [range, setRange] = useRangeState("analytics.daily", "1y");
 

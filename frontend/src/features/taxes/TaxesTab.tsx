@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { restoreInteger, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useSaveTaxSettings, useTaxOverview, type EsTax, type NlTax, type TaxCountry, type TaxOverview, type TaxSettingsInput } from "@/api/taxes";
@@ -21,7 +22,7 @@ export const ES_REGIONS = [
 /** Capital and wealth taxes of a fiscal year, followed by that year's realized gains and fees. */
 export function TaxesTab() {
   const household = useActiveHousehold();
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = usePersistedState<number | null>("taxes.year", null, restoreInteger);
   const [taxYears, setTaxYears] = useState<number[]>([]);
   // Years without tax tables only show gains and fees, so the overview is not asked for them.
   const { data } = useTaxOverview(household.householdId, year != null && taxYears.includes(year) ? year : null);

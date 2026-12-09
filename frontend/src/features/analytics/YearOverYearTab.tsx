@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { restoreInteger, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -14,7 +15,7 @@ export function YearOverYearTab() {
   const { t, i18n } = useTranslation();
   const household = useActiveHousehold();
   const navigate = useNavigate();
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [month, setMonth] = usePersistedState("analytics.yoy.month", () => new Date().getMonth() + 1, restoreInteger);
   const { data } = useYearOverYear(household.householdId, month, 5);
   const { data: categories = [] } = useCategories(household.householdId);
 

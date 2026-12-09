@@ -10,6 +10,7 @@ import {
 } from "@/api/lendings";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { Button, Card, CardBody, Chip } from "@/components/ui/primitives";
 import { LendingFormDialog } from "./LendingFormDialog";
 import { LendingDetailPanel } from "./LendingDetailPanel";
@@ -21,7 +22,7 @@ export function LendingsTab() {
   const household = useActiveHousehold();
   const locale = i18n.language;
 
-  const [filter, setFilter] = useState<LendingStatusFilter>("active");
+  const [filter, setFilter] = usePersistedState<LendingStatusFilter>("lendings.filter", "active", restoreOneOf(FILTERS));
   const { data } = useLendings(household.householdId, filter);
   const [form, setForm] = useState<{ editing: LendingSummary | null } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);

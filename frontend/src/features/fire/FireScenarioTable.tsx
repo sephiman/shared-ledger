@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import type { FireProjection, FireTierKey } from "@/api/fire";
 import { Badge, Card, CardBody, CardHeader } from "@/components/ui/primitives";
@@ -39,7 +40,12 @@ export function FireScenarioTable({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const [mode, setMode] = useState<MatrixMode>("reach");
+  const [mode, setMode] = usePersistedState<MatrixMode>(
+    "fire.scenarioTable.mode",
+    "reach",
+    restoreOneOf(["reach", "lasts", "coast"]),
+    "local",
+  );
 
   const activeTiers: FireTierKey[] = TIER_ORDER.filter((tk) =>
     projection.tiers.some((tier) => tier.key === tk && tier.enabled && tier.targetToday !== null),

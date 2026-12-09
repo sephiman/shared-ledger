@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import type { FireHistory } from "@/api/fire";
 import { createQueryClient } from "@/lib/queryClient";
@@ -12,6 +12,11 @@ import { FireChart } from "./FireChart";
 import { FireHistoryCard } from "./FireHistoryCard";
 import { FireAttributionCard } from "./FireAttributionCard";
 import { makeProjection } from "./fireTestProjection";
+
+vi.mock("@/auth/AuthContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/auth/AuthContext")>()),
+  useActiveHousehold: () => ({ householdId: "h1", name: "Home", currency: "EUR", role: "owner" }),
+}));
 
 const history: FireHistory = {
   tier: "fire",

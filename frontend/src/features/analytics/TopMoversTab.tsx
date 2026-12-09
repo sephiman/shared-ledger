@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreInteger, restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -17,9 +18,14 @@ export function TopMoversTab() {
   const household = useActiveHousehold();
   const now = new Date();
   const { data: years } = useYearsAvailable(household.householdId);
-  const [year, setYear] = useState<number>(now.getFullYear());
-  const [month, setMonth] = useState<number>(now.getMonth() + 1);
-  const [baseline, setBaseline] = useState<Baseline>("year_ago");
+  const [year, setYear] = usePersistedState("analytics.topmovers.year", now.getFullYear(), restoreInteger);
+  const [month, setMonth] = usePersistedState("analytics.topmovers.month", now.getMonth() + 1, restoreInteger);
+  const [baseline, setBaseline] = usePersistedState<Baseline>(
+    "analytics.topmovers.baseline",
+    "year_ago",
+    restoreOneOf(["year_ago", "trailing6_avg"]),
+    "local",
+  );
 
   const { data, isLoading } = useTopMovers(household.householdId, year, month, baseline);
   const { data: categories = [] } = useCategories(household.householdId);

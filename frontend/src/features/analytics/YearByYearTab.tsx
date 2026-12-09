@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreIntegerArray, restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useYearByYear } from "@/api/analytics";
@@ -16,8 +17,12 @@ export function YearByYearTab() {
   const { t, i18n } = useTranslation();
   const household = useActiveHousehold();
   const currentYear = new Date().getFullYear();
-  const [years, setYears] = useState<number[]>([currentYear - 1, currentYear]);
-  const [metric, setMetric] = useState<Metric>("expenses");
+  const [years, setYears] = usePersistedState("analytics.yearbyyear.years", [currentYear - 1, currentYear], restoreIntegerArray);
+  const [metric, setMetric] = usePersistedState<Metric>(
+    "analytics.yearbyyear.metric",
+    "expenses",
+    restoreOneOf(["expenses", "savingsRate"]),
+  );
   const { data } = useYearByYear(household.householdId, years);
 
   function toggle(y: number) {

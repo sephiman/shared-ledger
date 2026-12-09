@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { restoreBoolean, restoreOneOf, usePersistedState, type Restore } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { formatDayMonthYear } from "@/lib/dates";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -37,6 +38,11 @@ function MarkerLabel({ viewBox, text, onLeft }: { viewBox?: { x?: number; y?: nu
   );
 }
 
+const TIER_KEYS: readonly FireTierKey[] = ["lean", "fire", "fat", "custom"];
+const restoreTierKey = restoreOneOf(TIER_KEYS);
+const restoreTierKeys: Restore<FireTierKey[]> = (v) =>
+  Array.isArray(v) && v.every((k) => restoreTierKey(k) !== null) ? (v as FireTierKey[]) : null;
+
 function scenarioKey(s: { meanPercent: string; stdDevPercent: string }): string {
   return `${s.meanPercent}_${s.stdDevPercent}`;
 }
@@ -53,22 +59,39 @@ export function FireChart({
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
 
-  const [realMode, setRealMode] = useState(false);
-  const [chartView, setChartView] = useState<"accumulation" | "drawdown">("accumulation");
+  // How the chart is read (nominal/real, which view, which overlays) is a preference kept per browser.
+  const [realMode, setRealMode] = usePersistedState("fire.chart.realMode", false, restoreBoolean, "local");
+  const [chartView, setChartView] = usePersistedState<"accumulation" | "drawdown">(
+    "fire.chart.view",
+    "accumulation",
+    restoreOneOf(["accumulation", "drawdown"]),
+    "local",
+  );
 
   const refScenarioIdx = resolveReferenceScenarioIndex(projection);
   const refTierKey = resolveReferenceTierKey(projection);
 
   // Toggle groups (all off by default except the reference scenario, reference target, and historical wealth).
   const [enabledOtherScenarios, setEnabledOtherScenarios] = useState<Set<number>>(new Set());
-  const [enabledOtherTiers, setEnabledOtherTiers] = useState<Set<FireTierKey>>(new Set());
-  const [showContributions, setShowContributions] = useState(false);
+  const [otherTierKeys, setOtherTierKeys] = usePersistedState<FireTierKey[]>(
+    "fire.chart.otherTiers",
+    [],
+    restoreTierKeys,
+    "local",
+  );
+  const enabledOtherTiers = useMemo(() => new Set(otherTierKeys), [otherTierKeys]);
+  const [showContributions, setShowContributions] = usePersistedState(
+    "fire.chart.showContributions",
+    false,
+    restoreBoolean,
+    "local",
+  );
 
   const drawdownTiers = useMemo(() => {
     const focused = projection.scenarios[refScenarioIdx] ?? projection.scenarios[0];
     return focused?.tierStats.filter((st) => st.drawdownPercentiles.length > 0).map((st) => st.tier) ?? [];
   }, [projection.scenarios, refScenarioIdx]);
-  const [drawdownTier, setDrawdownTier] = useState<FireTierKey>(refTierKey);
+  const [drawdownTier, setDrawdownTier] = usePersistedState<FireTierKey>("fire.chart.drawdownTier", refTierKey, restoreTierKey);
   const activeDrawdownTier = drawdownTiers.includes(drawdownTier)
     ? drawdownTier
     : drawdownTiers.includes(refTierKey)
@@ -85,12 +108,7 @@ export function FireChart({
   }
 
   function toggleOtherTier(tierKey: FireTierKey) {
-    setEnabledOtherTiers((prev) => {
-      const next = new Set(prev);
-      if (next.has(tierKey)) next.delete(tierKey);
-      else next.add(tierKey);
-      return next;
-    });
+    setOtherTierKeys((prev) => (prev.includes(tierKey) ? prev.filter((k) => k !== tierKey) : [...prev, tierKey]));
   }
 
   const activeTiers = projection.tiers.filter((tier) => tier.enabled && tier.targetToday !== null);

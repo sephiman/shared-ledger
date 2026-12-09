@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
+import { restoreBoolean, usePersistedState } from "@/lib/usePersistedState";
 import {useSearchParams} from "react-router-dom";
 import {useTranslation} from "react-i18next";
 import {useActiveHousehold} from "@/auth/AuthContext";
@@ -407,7 +408,7 @@ function StackedExplorerPanel({
   onRangeChange: (next: RangeValue) => void;
 }) {
   const { t } = useTranslation();
-  const [showTotal, setShowTotal] = useState(true);
+  const [showTotal, setShowTotal] = usePersistedState("analytics.explorer.showTotal", true, restoreBoolean, "local");
 
   const rangeReady = isRangeComplete(range);
   const { data: heatmap, isLoading } = useHeatmap(

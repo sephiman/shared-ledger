@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useSnapshots } from "@/api/networth";
@@ -6,7 +6,8 @@ import { useContributionSeries } from "@/api/analytics";
 import { useAssetClasses } from "@/api/catalog";
 import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { RangeSelector } from "@/components/ui/RangeSelector";
-import { defaultRange, type RangeValue } from "@/lib/range";
+import { useRangeState } from "@/lib/useRangeState";
+import { restoreStringArray, usePersistedState } from "@/lib/usePersistedState";
 import {
   Area,
   AreaChart,
@@ -47,16 +48,17 @@ export function EvolutionTab() {
   const { data: assetClasses = [] } = useAssetClasses();
   const { data: contributions } = useContributionSeries(household.householdId);
 
-  const [range, setRange] = useState<RangeValue>(defaultRange("all"));
-  // Legend keys that are toggled off. Net worth is recomputed from whatever stays visible.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [range, setRange] = useRangeState("networth.evolution", "all");
+  // Legend keys that are toggled off, kept as a view preference. Net worth is recomputed from whatever stays visible.
+  const [hiddenKeys, setHiddenKeys] = usePersistedState<string[]>(
+    "networth.evolution.hidden",
+    [],
+    restoreStringArray,
+    "local",
+  );
+  const hidden = useMemo<ReadonlySet<string>>(() => new Set(hiddenKeys), [hiddenKeys]);
   const toggle = (key: string) =>
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setHiddenKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
 
   const contributionByDate = useMemo(() => {
     const m = new Map<string, number>();

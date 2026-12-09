@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { restoreBoolean, restoreString, usePersistedState } from "@/lib/usePersistedState";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -25,6 +26,9 @@ import { addDaysIso, formatDate } from "@/lib/dates";
 import { showToast } from "@/lib/toastBus";
 import {
   PENDING_FILTER_DEFAULTS,
+  restoreCategorisationState,
+  restoreGroupBy,
+  restoreMovementStatus,
   hasActivePendingFilters,
   type CategorisationState,
   type GroupBy,
@@ -59,12 +63,24 @@ export function PendingInbox({ householdId, currency, locale }: { householdId: s
   const location = useLocation();
   const rulesState: RulesPageState = { backTo: location.pathname + location.search };
 
-  const [status, setStatus] = useState<MovementStatus>(PENDING_FILTER_DEFAULTS.status);
-  const [connectionId, setConnectionId] = useState(PENDING_FILTER_DEFAULTS.connectionId);
-  const [search, setSearch] = useState(PENDING_FILTER_DEFAULTS.search);
-  const [groupBy, setGroupBy] = useState<GroupBy>(PENDING_FILTER_DEFAULTS.groupBy);
-  const [categorisationState, setCategorisationState] = useState<CategorisationState>(PENDING_FILTER_DEFAULTS.categorisationState);
-  const [duplicatesOnly, setDuplicatesOnly] = useState(PENDING_FILTER_DEFAULTS.duplicatesOnly);
+  const [status, setStatus] = usePersistedState("banks.pending.status", PENDING_FILTER_DEFAULTS.status, restoreMovementStatus);
+  const [storedConnectionId, setConnectionId] = usePersistedState(
+    "banks.pending.connectionId",
+    PENDING_FILTER_DEFAULTS.connectionId,
+    restoreString,
+  );
+  const [search, setSearch] = usePersistedState("banks.pending.search", PENDING_FILTER_DEFAULTS.search, restoreString);
+  const [groupBy, setGroupBy] = usePersistedState("banks.pending.groupBy", PENDING_FILTER_DEFAULTS.groupBy, restoreGroupBy);
+  const [categorisationState, setCategorisationState] = usePersistedState(
+    "banks.pending.categorisationState",
+    PENDING_FILTER_DEFAULTS.categorisationState,
+    restoreCategorisationState,
+  );
+  const [duplicatesOnly, setDuplicatesOnly] = usePersistedState(
+    "banks.pending.duplicatesOnly",
+    PENDING_FILTER_DEFAULTS.duplicatesOnly,
+    restoreBoolean,
+  );
   const [cpage, setCpage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [categoryById, setCategoryById] = useState<Record<string, string>>({});
@@ -80,7 +96,10 @@ export function PendingInbox({ householdId, currency, locale }: { householdId: s
     return () => window.clearTimeout(handle);
   }, [search]);
 
-  const { data: connections = [] } = useBankConnections(householdId);
+  const { data: connections = [], isSuccess: connectionsLoaded } = useBankConnections(householdId);
+  // A remembered connection that was since removed reads as "all connections".
+  const connectionId =
+    connectionsLoaded && !connections.some((c) => c.id === storedConnectionId) ? "" : storedConnectionId;
   const { data, isLoading } = usePendingMovements(householdId, {
     status,
     connectionId: connectionId || undefined,

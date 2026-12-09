@@ -1,4 +1,5 @@
 import type { CategorizationRule, Direction, RuleField, RuleSource } from "@/api/banks";
+import { restoreOneOf } from "@/lib/usePersistedState";
 
 export type RuleSortKey = "newest" | "oldest" | "value" | "category";
 
@@ -19,6 +20,25 @@ export const RULE_FILTER_DEFAULTS: RuleFilterState = {
   categoryCode: "",
   source: "all",
 };
+
+export const restoreRuleSort = restoreOneOf<RuleSortKey>(["newest", "oldest", "value", "category"]);
+
+/** Rules-page filters read back from storage, or null when any field no longer fits. */
+export function restoreRuleFilters(stored: unknown): RuleFilterState | null {
+  if (typeof stored !== "object" || stored === null) return null;
+  const { search, field, direction, categoryCode, source } = stored as Record<string, unknown>;
+  const fieldOk = restoreOneOf(["all", "counterparty", "description", "amount"])(field);
+  const directionOk = restoreOneOf(["all", "income", "expense"])(direction);
+  const sourceOk = restoreOneOf(["all", "manual", "learned"])(source);
+  if (typeof search !== "string" || typeof categoryCode !== "string" || !fieldOk || !directionOk || !sourceOk) return null;
+  return {
+    search,
+    field: fieldOk as RuleFilterState["field"],
+    direction: directionOk as RuleFilterState["direction"],
+    categoryCode,
+    source: sourceOk as RuleFilterState["source"],
+  };
+}
 
 /** True when any filter differs from its default — drives showing the "Clear filters" action. */
 export function hasActiveRuleFilters(s: RuleFilterState): boolean {

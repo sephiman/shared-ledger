@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreInteger, restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useRecurringShare, useYearsAvailable, type RecurringShareParams } from "@/api/analytics";
@@ -18,9 +19,13 @@ export function RecurringShareTab() {
   const household = useActiveHousehold();
   const now = new Date();
   const { data: years } = useYearsAvailable(household.householdId);
-  const [scope, setScope] = useState<ScopeKey>("month");
-  const [year, setYear] = useState<number>(now.getFullYear());
-  const [month, setMonth] = useState<number>(now.getMonth() + 1);
+  const [scope, setScope] = usePersistedState<ScopeKey>(
+    "analytics.recurring.scope",
+    "month",
+    restoreOneOf(["month", "trailing12", "ytd", "year"]),
+  );
+  const [year, setYear] = usePersistedState("analytics.recurring.year", now.getFullYear(), restoreInteger);
+  const [month, setMonth] = usePersistedState("analytics.recurring.month", now.getMonth() + 1, restoreInteger);
 
   const params = useMemo<RecurringShareParams>(() => {
     switch (scope) {

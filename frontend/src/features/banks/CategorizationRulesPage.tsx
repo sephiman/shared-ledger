@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePersistedState } from "@/lib/usePersistedState";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -21,6 +22,8 @@ import { formatDate } from "@/lib/dates";
 import { Badge, Button, Card, CardBody, CardHeader, Checkbox, Input, Label, Select } from "@/components/ui/primitives";
 import {
   RULE_FILTER_DEFAULTS,
+  restoreRuleFilters,
+  restoreRuleSort,
   filterRules,
   hasActiveRuleFilters,
   sortRules,
@@ -54,8 +57,8 @@ export function CategorizationRulesPage() {
   const delBatch = useDeleteRules(householdId);
   const ai = useAiSuggestionsOn(householdId);
 
-  const [filters, setFiltersState] = useState<RuleFilterState>(RULE_FILTER_DEFAULTS);
-  const [sort, setSort] = useState<RuleSortKey>("newest");
+  const [filters, setFiltersState] = usePersistedState<RuleFilterState>("banks.rules.filters", RULE_FILTER_DEFAULTS, restoreRuleFilters);
+  const [sort, setSort] = usePersistedState<RuleSortKey>("banks.rules.sort", "newest", restoreRuleSort, "local");
   const [cpage, setCpage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);

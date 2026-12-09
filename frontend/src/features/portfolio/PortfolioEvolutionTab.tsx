@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import {
@@ -11,7 +11,9 @@ import {
 } from "@/api/portfolio";
 import { Card, CardBody, CardHeader, Label, Select, Toggle } from "@/components/ui/primitives";
 import { RangeSelector } from "@/components/ui/RangeSelector";
-import { defaultRange, resolveRange, type RangeValue } from "@/lib/range";
+import { resolveRange } from "@/lib/range";
+import { useRangeState } from "@/lib/useRangeState";
+import { restoreBoolean, restoreOneOf, restoreString, restoreStringArray, usePersistedState } from "@/lib/usePersistedState";
 import {
   Area,
   CartesianGrid,
@@ -100,14 +102,22 @@ export function PortfolioEvolutionTab() {
   const household = useActiveHousehold();
   const { data: summary } = usePortfolioSummary(household.householdId);
 
-  const [assetClass, setAssetClass] = useState<HoldingAssetClass | "">("");
-  const [holdingId, setHoldingId] = useState("");
-  const [range, setRange] = useState<RangeValue>(defaultRange("1y"));
+  const [assetClass, setAssetClass] = usePersistedState<HoldingAssetClass | "">(
+    "portfolio.evolution.assetClass",
+    "",
+    restoreOneOf(["", ...ASSET_CLASSES]),
+  );
+  const [storedHoldingId, setHoldingId] = usePersistedState("portfolio.evolution.holdingId", "", restoreString);
+  const [range, setRange] = useRangeState("portfolio.evolution", "1y");
   // Off by default: the chart is identical to today until the user opts a benchmark in.
-  const [selectedBenchmarks, setSelectedBenchmarks] = useState<string[]>([]);
-  const [showTrades, setShowTrades] = useState(true);
+  const [selectedBenchmarks, setSelectedBenchmarks] = usePersistedState<string[]>(
+    "portfolio.evolution.benchmarks",
+    [],
+    restoreStringArray,
+  );
+  const [showTrades, setShowTrades] = usePersistedState("portfolio.evolution.showTrades", true, restoreBoolean, "local");
   // Benchmark whose "same flows" value line overlays the value chart; "" = none.
-  const [whatIfKey, setWhatIfKey] = useState("");
+  const [whatIfKey, setWhatIfKey] = usePersistedState("portfolio.evolution.whatIf", "", restoreString);
 
   const holdingOptions = useMemo(
     () =>
@@ -116,6 +126,8 @@ export function PortfolioEvolutionTab() {
         .filter((h) => !assetClass || h.assetClass === assetClass),
     [summary, assetClass],
   );
+  // A remembered holding that was deleted, or no longer matches the class, reads as "all".
+  const holdingId = !summary || holdingOptions.some((h) => h.id === storedHoldingId) ? storedHoldingId : "";
 
   const filters = useMemo(() => {
     const { from, to } = resolveRange(range);

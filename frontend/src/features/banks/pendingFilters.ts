@@ -1,4 +1,5 @@
 import type { MovementStatus } from "@/api/banks";
+import { restoreOneOf } from "@/lib/usePersistedState";
 
 export type GroupBy = "none" | "connection" | "category";
 export type CategorisationState = "all" | "uncategorized" | "categorized" | "suggested_by_rule" | "suggested_by_ai";
@@ -21,6 +22,12 @@ export const PENDING_FILTER_DEFAULTS: PendingFilterState = {
   categorisationState: "all",
   duplicatesOnly: false,
 };
+
+export const restoreMovementStatus = restoreOneOf<MovementStatus>(["pending", "confirmed", "rejected"]);
+export const restoreGroupBy = restoreOneOf<GroupBy>(["none", "connection", "category"]);
+export const restoreCategorisationState = restoreOneOf<CategorisationState>([
+  "all", "uncategorized", "categorized", "suggested_by_rule", "suggested_by_ai",
+]);
 
 /** True when any filter differs from its default — drives showing the "Clear filters" action. */
 export function hasActivePendingFilters(s: PendingFilterState): boolean {

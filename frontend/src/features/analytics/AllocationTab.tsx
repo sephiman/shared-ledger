@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreInteger, restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useAllocation, useYearsAvailable } from "@/api/analytics";
@@ -19,9 +20,9 @@ export function AllocationTab() {
   const navigate = useNavigate();
   const now = new Date();
   const { data: years } = useYearsAvailable(household.householdId);
-  const [scope, setScope] = useState<ScopeKind>("month");
-  const [year, setYear] = useState<number>(now.getFullYear());
-  const [month, setMonth] = useState<number>(now.getMonth() + 1);
+  const [scope, setScope] = usePersistedState<ScopeKind>("analytics.allocation.scope", "month", restoreOneOf(["month", "year"]));
+  const [year, setYear] = usePersistedState("analytics.allocation.year", now.getFullYear(), restoreInteger);
+  const [month, setMonth] = usePersistedState("analytics.allocation.month", now.getMonth() + 1, restoreInteger);
 
   function navigateToCategoryGroup(groupCode: string) {
     const params = new URLSearchParams({ categoryGroup: groupCode });

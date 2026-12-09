@@ -18,6 +18,19 @@ export interface HoldingSort {
   direction: SortDirection;
 }
 
+const SORT_KEYS: readonly HoldingSortKey[] = [
+  "symbol", "quantity", "costBasis", "currentPrice", "currentValue", "unrealizedPnl", "realizedPnl", "weight",
+];
+
+/** A remembered sort read back from storage, or null when it no longer names a column. */
+export function restoreHoldingSort(stored: unknown): HoldingSort | null {
+  if (typeof stored !== "object" || stored === null) return null;
+  const { key, direction } = stored as Record<string, unknown>;
+  if (!SORT_KEYS.includes(key as HoldingSortKey)) return null;
+  if (direction !== "asc" && direction !== "desc") return null;
+  return { key: key as HoldingSortKey, direction };
+}
+
 type NumericSortKey = Exclude<HoldingSortKey, "symbol">;
 
 /** What each numeric column sorts on: the very figure it prints, so the order matches what is read. */

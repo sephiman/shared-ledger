@@ -12,6 +12,11 @@ import { FireChart } from "./FireChart";
 import { FireSettingsCard } from "./FireSettingsCard";
 import { makeProjection } from "./fireTestProjection";
 
+vi.mock("@/auth/AuthContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/auth/AuthContext")>()),
+  useActiveHousehold: () => ({ householdId: "h1", name: "Home", currency: "EUR", role: "owner" }),
+}));
+
 describe("FIRE components", () => {
   beforeEach(async () => {
     window.localStorage.clear();

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { restoreInteger, restoreOneOf, restoreString, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { useMoneyFlow, useYearsAvailable } from "@/api/analytics";
@@ -31,12 +32,16 @@ export function MoneyFlowTab({
   const household = useActiveHousehold();
   const now = new Date();
   const { data: years } = useYearsAvailable(household.householdId);
-  const [scope, setScope] = useState<MoneyFlowScope>("month");
-  const [year, setYear] = useState<number>(now.getFullYear());
-  const [month, setMonth] = useState<number>(now.getMonth() + 1);
-  const [customFrom, setCustomFrom] = useState<string>("");
-  const [customTo, setCustomTo] = useState<string>(isoToday());
-  const [level, setLevel] = useState<Level>("group");
+  const [scope, setScope] = usePersistedState<MoneyFlowScope>(
+    "analytics.moneyflow.scope",
+    "month",
+    restoreOneOf(["month", "trailing12", "ytd", "year", "custom"]),
+  );
+  const [year, setYear] = usePersistedState("analytics.moneyflow.year", now.getFullYear(), restoreInteger);
+  const [month, setMonth] = usePersistedState("analytics.moneyflow.month", now.getMonth() + 1, restoreInteger);
+  const [customFrom, setCustomFrom] = usePersistedState("analytics.moneyflow.customFrom", "", restoreString);
+  const [customTo, setCustomTo] = usePersistedState("analytics.moneyflow.customTo", isoToday, restoreString);
+  const [level, setLevel] = usePersistedState<Level>("analytics.moneyflow.level", "group", restoreOneOf(["group", "category"]));
   const [showMovements, setShowMovements] = useShowMovements();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreInteger, usePersistedState } from "@/lib/usePersistedState";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -80,8 +81,8 @@ export function SpendingReviewTab() {
   const currentMonth = now.getMonth() + 1;
   const defaultPeriod = useMemo(() => lastCompleteMonth(now), [now]);
 
-  const [year, setYear] = useState<number>(defaultPeriod.year);
-  const [month, setMonth] = useState<number>(defaultPeriod.month);
+  const [year, setYear] = usePersistedState("analytics.review.year", defaultPeriod.year, restoreInteger);
+  const [month, setMonth] = usePersistedState("analytics.review.month", defaultPeriod.month, restoreInteger);
   const [savingsOnlyMode, setSavingsOnlyMode] = useState(false);
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const [showPayload, setShowPayload] = useState(false);

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
@@ -34,7 +35,11 @@ export function HeatmapTab() {
   const household = useActiveHousehold();
   const navigate = useNavigate();
   const [range, setRange] = useRangeState("analytics.heatmap", "2y");
-  const [direction, setDirection] = useState<Direction>("expense");
+  const [direction, setDirection] = usePersistedState<Direction>(
+    "analytics.heatmap.direction",
+    "expense",
+    restoreOneOf(["expense", "income"]),
+  );
 
   const rangeReady = isRangeComplete(range);
   const { data, isLoading } = useHeatmap(

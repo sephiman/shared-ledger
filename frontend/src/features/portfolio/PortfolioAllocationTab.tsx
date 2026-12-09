@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { restoreString, usePersistedState } from "@/lib/usePersistedState";
 import { useTranslation } from "react-i18next";
 import { useActiveHousehold } from "@/auth/AuthContext";
 import { usePortfolioSummary } from "@/api/portfolio";
@@ -69,12 +70,14 @@ export function PortfolioAllocationTab() {
   );
 
   // Zoomed into one asset class, its holdings fill the whole treemap and fold relative to that class.
-  const [zoom, setZoom] = useState<string | null>(null);
+  const [storedZoom, setZoom] = usePersistedState<string | null>("portfolio.allocation.zoom", null, restoreString);
   const classShares = useMemo(() => {
     const groups = treemapGroups(priced, "");
     const total = groups.reduce((acc, g) => acc + g.value, 0);
     return groups.map((g) => ({ assetClass: g.assetClass, share: total > 0 ? (g.value / total) * 100 : 0 }));
   }, [priced]);
+  // A remembered class that is no longer held zooms back out.
+  const zoom = classShares.some((c) => c.assetClass === storedZoom) ? storedZoom : null;
   const treemap = useMemo<TreemapNode[]>(() => {
     const view = zoom ? priced.filter((h) => h.holding.assetClass === zoom) : priced;
     const leaf = (tile: TreemapTile): TreemapLeaf => ({ ...tile, size: tile.value, color: returnColor(tile.unrealizedPct) });

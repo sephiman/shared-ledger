@@ -12,6 +12,11 @@ import i18n from "@/i18n";
 import type { RulesPageState } from "./CategorizationRulesPage";
 import { PendingInbox } from "./PendingInbox";
 
+vi.mock("@/auth/AuthContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/auth/AuthContext")>()),
+  useActiveHousehold: () => ({ householdId: "h1", name: "Home", currency: "EUR", role: "owner" }),
+}));
+
 /** The inbox against a stubbed HTTP layer, so the real hooks decide what is requested and rendered. */
 
 const category = (code: string, kind: "income" | "expense"): Category => ({

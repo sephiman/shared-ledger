@@ -34,7 +34,8 @@ import { PriceAlertsDrawer } from "./PriceAlertsDrawer";
 import { isAlertEligibleHolding } from "./priceAlerts";
 import { DUST_HOLDING_MAX_VALUE_EUR, isDustHolding, partitionDust } from "./dustHoldings";
 import { weightsWithin } from "./holdingWeights";
-import { nextSort, sortHoldings, type HoldingSort, type HoldingSortKey } from "./holdingsSort";
+import { nextSort, restoreHoldingSort, sortHoldings, type HoldingSort, type HoldingSortKey } from "./holdingsSort";
+import { restoreBoolean, restoreOneOf, usePersistedState } from "@/lib/usePersistedState";
 import { fractionToPercent, percentLabel, pnlTone, returnPercents, signedMoney } from "./valuation";
 import { formatPriceAge, oldestStalePriceAge, priceAge, priceAsOfLabel, type PriceAge } from "./priceFreshness";
 import { createLotMeasureState, trimZeroTail, updateLotMeasure, type LotMeasureField } from "./lotMath";
@@ -61,17 +62,6 @@ const COLUMNS: HoldingColumn[] = [
   { key: "realizedPnl", labelKey: "portfolio.realized_pnl", align: "right", className: "px-1 xl:px-1.5" },
   { key: "weight", labelKey: "portfolio.weight", align: "right", className: "px-1 xl:px-1.5" },
 ];
-
-/** Per browser, like the theme: a view preference for this table, with no home in Settings. */
-const SHOW_CLOSED_KEY = "sl.portfolio.showClosed";
-
-function readShowClosed(): boolean {
-  try {
-    return localStorage.getItem(SHOW_CLOSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 type PanelMode = { kind: "closed" } | { kind: "create" } | { kind: "edit"; holding: Holding };
 
@@ -148,23 +138,20 @@ export function HoldingsTab() {
   const [panel, setPanel] = useState<PanelMode>({ kind: "closed" });
   const panelRef = useRef<HTMLDivElement | null>(null);
   const expanded = useToggleSet<string>();
-  const [assetFilter, setAssetFilter] = useState<AssetFilter>("all");
-  const [showClosed, setShowClosed] = useState(readShowClosed);
-  const [sort, setSort] = useState<HoldingSort | null>(null);
+  const [assetFilter, setAssetFilter] = usePersistedState<AssetFilter>(
+    "portfolio.holdings.assetFilter",
+    "all",
+    restoreOneOf(["all", ...ASSET_CLASSES]),
+  );
+  // View preferences for this table, kept per browser like the theme.
+  const [showClosed, setShowClosed] = usePersistedState("portfolio.holdings.showClosed", false, restoreBoolean, "local");
+  const [sort, setSort] = usePersistedState<HoldingSort | null>("portfolio.holdings.sort", null, restoreHoldingSort, "local");
   const [alertModal, setAlertModal] = useState<{ row: HoldingSummary; existing?: PriceAlert | null } | null>(null);
   const [alertsDrawerOpen, setAlertsDrawerOpen] = useState(false);
 
   const telegramActive = summary?.telegramActive === true;
   const activeAlertCount = summary?.activeAlertCount ?? 0;
   const displayTimezone = summary?.displayTimezone;
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SHOW_CLOSED_KEY, showClosed ? "1" : "0");
-    } catch {
-      // A browser that refuses storage still gets the toggle; it just won't remember it.
-    }
-  }, [showClosed]);
 
   useEffect(() => {
     if (panel.kind === "edit") panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
